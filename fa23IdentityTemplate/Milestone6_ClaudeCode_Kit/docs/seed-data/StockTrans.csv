@@ -1,0 +1,9 @@
+PortfolioOwner,Type,FundsToAccount,FundsFromAccount,PricePerShare,QuantityShares,Stock,Date
+cbaker@freezing.co.uk,Purchase,,2290000021,145.03,10,AAPL,2026-04-01
+cbaker@freezing.co.uk,Purchase,,2290000024,321.36,5,GME,2026-04-03
+cbaker@freezing.co.uk,Purchase,,2290000024,18.10,2,FLCEX,2026-04-28
+mb@aool.com,Purchase,,2290000009,100.00,2,AAPL,2026-03-05
+mb@aool.com,Purchase,,2290000009,80.00,2,GOOG,2026-03-06
+mb@aool.com,Purchase,,2290000009,300.00,1,SPY,2026-03-07
+mb@aool.com,Purchase,,2290000009,15.00,1,FLCEX,2026-03-08
+mb@aool.com,Purchase,,2290000009,150.00,1,AAPL,2026-03-08

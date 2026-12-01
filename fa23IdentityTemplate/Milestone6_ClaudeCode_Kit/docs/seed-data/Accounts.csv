@@ -1,0 +1,29 @@
+AccountNo,Customer,AccountName,Type,Balance,Approved,Reviewer,IsActive
+2290000001,Dixon@aool.com,Shan's Stock,Stock,0.00,1,Jason White,1
+2290000002,willsheff@email.com,William's Savings,Savings,40035.50,,,1
+2290000003,smartinmartin.Martin@aool.com,Gregory's Checking,Checking,39779.49,,,1
+2290000004,avelasco@yaho.com,Allen's Checking,Checking,47277.33,,,1
+2290000005,rwood@voyager.net,Reagan's Checking,Checking,70812.15,,,1
+2290000006,nelson.Kelly@aool.com,Kelly's Savings,Savings,21901.97,,,1
+2290000007,erynrice@aool.com,Eryn's Checking,Checking,70480.99,,,1
+2290000008,westj@pioneer.net,Jake's Savings,Savings,7916.40,,,1
+2290000009,mb@aool.com,Michelle's Stock,Stock,0.00,1,Jason White,1
+2290000010,jeff@ggmail.com,Jeffrey's Savings,Savings,69576.83,,,1
+2290000011,nelson.Kelly@aool.com,Kelly's Stock,Stock,0.00,1,Jason White,1
+2290000012,erynrice@aool.com,Eryn's Checking 2,Checking,30279.33,,,1
+2290000013,mackcloud@pimpdaddy.com,Jennifer's IRA,IRA,53177.21,,,1
+2290000014,ss34@ggmail.com,Sarah's Savings,Savings,11958.08,,,1
+2290000015,tanner@ggmail.com,Jeremy's Savings,Savings,72990.47,,,1
+2290000016,liz@ggmail.com,Elizabeth's Savings,Savings,7417.20,,,1
+2290000017,ra@aoo.com,Allen's IRA,IRA,75866.69,,,1
+2290000018,johnsmith187@aool.com,John's Stock,Stock,0.00,1,Jason White,1
+2290000019,mclarence@aool.com,Clarence's Savings,Savings,1642.82,,,1
+2290000020,ss34@ggmail.com,Sarah's Checking,Checking,84421.45,,,1
+2290000021,cbaker@freezing.co.uk,CBaker's Checking,Checking,4523.00,,,1
+2290000022,cbaker@freezing.co.uk,CBaker's Savings,Savings,1000.00,,,1
+2290000023,cbaker@freezing.co.uk,CBaker's IRA,IRA,1000.00,,,1
+2290000024,cbaker@freezing.co.uk,CBaker's Stock,Stock,1.00,1,Jason White,1
+2290000025,chaley@thug.com,C-dawg's Checking,Checking,4.04,,,1
+2290000026,chaley@thug.com,C-dawg's Savings,Savings,350.00,,,1
+2290000027,mgar@aool.com,Margaret's IRA,IRA,3500.00,,,1
+2290000028,ra@aoo.com,Allen's Checking,Checking,1000.00,,,1

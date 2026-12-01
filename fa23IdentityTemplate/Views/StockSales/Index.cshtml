@@ -1,0 +1,44 @@
+@model IEnumerable<StockSale>
+
+@{
+    ViewBag.Title = "Stock Sales";
+}
+
+<h2>Stock Sales</h2>
+
+<p>Displaying @Model.Count() records</p>
+
+@if (!Model.Any())
+{
+    <p>No stock sales have been recorded yet.</p>
+}
+
+<table class="table">
+    <thead>
+        <tr>
+                <th>@Html.DisplayNameFor(model => model.StockSaleID)</th>
+                <th>@Html.DisplayNameFor(model => model.StockHoldingID)</th>
+                <th>Ticker</th>
+                <th>@Html.DisplayNameFor(model => model.SharesSold)</th>
+                <th>@Html.DisplayNameFor(model => model.SalePrice)</th>
+                <th>@Html.DisplayNameFor(model => model.SaleDate)</th>
+                <th>@Html.DisplayNameFor(model => model.SaleTransactionID)</th>
+                <th>@Html.DisplayNameFor(model => model.SaleFeeTransactionID)</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                    <td>@Html.DisplayFor(modelItem => item.StockSaleID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.StockHoldingID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.StockHolding.Stock.Ticker)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SharesSold)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SalePrice)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SaleDate)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SaleTransactionID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SaleFeeTransactionID)</td>
+            </tr>
+        }
+    </tbody>
+</table>

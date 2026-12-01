@@ -1,0 +1,45 @@
+﻿<h2>Press these buttons, in order, to seed the roles and data!</h2>
+
+<p>
+    <a asp-action="SeedRoles" asp-controller="Seed" class="btn btn-primary">1. Seed Roles</a>
+    <a asp-action="SeedUsers" asp-controller="Seed" class="btn btn-info">2. Seed Users</a>
+    <a asp-action="SeedStockTypes" asp-controller="Seed" class="btn btn-primary">3. Seed Stock Types</a>
+    <a asp-action="SeedStocks" asp-controller="Seed" class="btn btn-info">4. Seed Stocks</a>
+    <a asp-action="SeedAccounts" asp-controller="Seed" class="btn btn-primary">5. Seed Accounts</a>
+    <a asp-action="SeedTransactions" asp-controller="Seed" class="btn btn-info">6. Seed Transactions</a>
+    <a asp-action="SeedStockHoldings" asp-controller="Seed" class="btn btn-primary">7. Seed Stock Holdings</a>
+    <a asp-action="SeedDisputes" asp-controller="Seed" class="btn btn-info">8. Seed Disputes</a>
+</p>
+
+<h3>Row counts</h3>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Table</th>
+            <th>Current</th>
+            <th>Expected</th>
+            <th>Match?</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (SeedCountRow row in ViewBag.Counts)
+        {
+            <tr>
+                <td>@row.TableName</td>
+                <td>@row.Actual</td>
+                <td>@row.Expected</td>
+                <td>
+                    @if (row.Actual == row.Expected)
+                    {
+                        <span class="text-success">Yes</span>
+                    }
+                    else
+                    {
+                        <span class="text-danger">No</span>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

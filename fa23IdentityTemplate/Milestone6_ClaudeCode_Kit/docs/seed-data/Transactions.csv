@@ -1,0 +1,29 @@
+ID,User,Type,Description,Account,Amount,Date,DisputeStatus,TransactionComments
+1,cbaker@freezing.co.uk,Deposit,,2290000021,4000.00,2026-01-15,,
+2,cbaker@freezing.co.uk,Deposit,,2290000022,2200.00,2026-03-05,,paycheck
+3,cbaker@freezing.co.uk,Deposit,,2290000022,6000.00,2026-03-09,,
+4,cbaker@freezing.co.uk,Transfer,Transfer to 2290000021,2290000022,-1200.00,2026-04-14,,adding to checking
+5,cbaker@freezing.co.uk,Transfer,Transfer from 2290000022,2290000021,1200.00,2026-04-14,,
+6,cbaker@freezing.co.uk,Withdraw,,2290000022,352.00,2026-04-21,,to have cash
+7,cbaker@freezing.co.uk,Deposit,,2290000023,1500.00,2026-03-08,Adjusted,
+8,cbaker@freezing.co.uk,Transfer,Transfer to 2290000021,2290000024,-3000.00,2026-04-20,,
+9,cbaker@freezing.co.uk,Transfer,Transfer from 2290000024,2290000021,3000.00,2026-04-20,,
+10,cbaker@freezing.co.uk,Withdraw,,2290000021,578.12,2026-04-19,Submitted,WebAI project snack expenses
+11,chaley@thug.com,Transfer,Transfer to 2290000025,2290000026,-52.00,2026-04-29,,
+12,chaley@thug.com,Transfer,Transfer from 2290000026,2290000025,52.00,2026-04-29,,
+13,cbaker@freezing.co.uk,Withdraw,Stock Purchase - Account 2290000024,2290000021,-1450.30,2026-04-01,,
+14,cbaker@freezing.co.uk,Fee,Fee: AAPL,2290000024,-10.00,2026-04-01,Rejected,
+15,cbaker@freezing.co.uk,Withdraw,Stock Purchase - Account 2290000024,2290000024,-1606.80,2026-04-03,,YOLO
+16,cbaker@freezing.co.uk,Fee,Fee: GME,2290000024,-10.00,2026-04-03,,
+17,cbaker@freezing.co.uk,Withdraw,Stock Purchase - Account 2290000024,2290000024,-36.20,2026-04-28,,
+18,cbaker@freezing.co.uk,Fee,Fee: FLCEX,2290000024,-10.00,2026-04-28,,
+19,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-200.00,2026-03-05,,
+20,mb@aool.com,Fee,Fee: AAPL,2290000009,-10.00,2026-03-05,,
+21,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-160.00,2026-03-06,,
+22,mb@aool.com,Fee,Fee: GOOG,2290000009,-10.00,2026-03-06,,
+23,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-300.00,2026-03-07,,I am investing for my future
+24,mb@aool.com,Fee,Fee: SPY,2290000009,-10.00,2026-03-07,,
+25,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-15.00,2026-03-08,,
+26,mb@aool.com,Fee,Fee: FLCEX,2290000009,-10.00,2026-03-08,,
+27,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-150.00,,,
+28,mb@aool.com,Fee,Fee: AAPL,2290000009,-10.00,,,

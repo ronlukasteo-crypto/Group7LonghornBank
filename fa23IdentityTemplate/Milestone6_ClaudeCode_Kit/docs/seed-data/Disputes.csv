@@ -1,0 +1,4 @@
+Customer,Transaction,CorrectAmount,DisputeDescription,Status
+cbaker@freezing.co.uk,10,300.00,I don’t remember buying so many snacks,Submitted
+cbaker@freezing.co.uk,7,2000.00,"I deposited more than $1,600",Adjusted
+cbaker@freezing.co.uk,14,0.00,Remove my fee!,Rejected

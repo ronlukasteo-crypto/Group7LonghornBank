@@ -1,0 +1,39 @@
+@model IEnumerable<Account>
+
+@{
+    ViewBag.Title = "Accounts";
+}
+
+<h2>Accounts</h2>
+
+<p>Displaying @Model.Count() records</p>
+
+<table class="table">
+    <thead>
+        <tr>
+                <th>@Html.DisplayNameFor(model => model.AccountNumber)</th>
+                <th>Owner (email)</th>
+                <th>@Html.DisplayNameFor(model => model.AccountName)</th>
+                <th>@Html.DisplayNameFor(model => model.AccountType)</th>
+                <th>@Html.DisplayNameFor(model => model.Balance)</th>
+                <th>@Html.DisplayNameFor(model => model.ApprovalStatus)</th>
+                <th>Reviewed By</th>
+                <th>@Html.DisplayNameFor(model => model.IsActive)</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                    <td>@Html.DisplayFor(modelItem => item.AccountNumber)</td>
+                    <td>@item.User.Email</td>
+                    <td>@Html.DisplayFor(modelItem => item.AccountName)</td>
+                    <td>@Html.DisplayFor(modelItem => item.AccountType)</td>
+                    <td>@Html.DisplayFor(modelItem => item.Balance)</td>
+                    <td>@Html.DisplayFor(modelItem => item.ApprovalStatus)</td>
+                    <td>@item.ReviewedBy?.FullName</td>
+                    <td>@Html.DisplayFor(modelItem => item.IsActive)</td>
+            </tr>
+        }
+    </tbody>
+</table>

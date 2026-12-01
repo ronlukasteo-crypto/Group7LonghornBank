@@ -1,0 +1,27 @@
+@model IEnumerable<StockType>
+
+@{
+    ViewBag.Title = "Stock Types";
+}
+
+<h2>Stock Types</h2>
+
+<p>Displaying @Model.Count() records</p>
+
+<table class="table">
+    <thead>
+        <tr>
+                <th>@Html.DisplayNameFor(model => model.TypeName)</th>
+                <th>Number of Stocks</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                    <td>@Html.DisplayFor(modelItem => item.TypeName)</td>
+                    <td>@item.Stocks.Count</td>
+            </tr>
+        }
+    </tbody>
+</table>

@@ -1,0 +1,43 @@
+@model IEnumerable<Dispute>
+
+@{
+    ViewBag.Title = "Disputes";
+}
+
+<h2>Disputes</h2>
+
+<p>Displaying @Model.Count() records</p>
+
+<table class="table">
+    <thead>
+        <tr>
+                <th>@Html.DisplayNameFor(model => model.DisputeID)</th>
+                <th>Customer (email)</th>
+                <th>@Html.DisplayNameFor(model => model.TransactionID)</th>
+                <th>Transaction Amount</th>
+                <th>@Html.DisplayNameFor(model => model.CorrectAmount)</th>
+                <th>@Html.DisplayNameFor(model => model.CustomerComment)</th>
+                <th>@Html.DisplayNameFor(model => model.DeleteRequested)</th>
+                <th>@Html.DisplayNameFor(model => model.DisputeStatus)</th>
+                <th>Resolved By (email)</th>
+                <th>@Html.DisplayNameFor(model => model.AdminComment)</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                    <td>@Html.DisplayFor(modelItem => item.DisputeID)</td>
+                    <td>@item.SubmittedBy.Email</td>
+                    <td>@Html.DisplayFor(modelItem => item.TransactionID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.Transaction.Amount)</td>
+                    <td>@Html.DisplayFor(modelItem => item.CorrectAmount)</td>
+                    <td>@Html.DisplayFor(modelItem => item.CustomerComment)</td>
+                    <td>@Html.DisplayFor(modelItem => item.DeleteRequested)</td>
+                    <td>@Html.DisplayFor(modelItem => item.DisputeStatus)</td>
+                    <td>@item.ResolvedBy?.Email</td>
+                    <td>@Html.DisplayFor(modelItem => item.AdminComment)</td>
+            </tr>
+        }
+    </tbody>
+</table>

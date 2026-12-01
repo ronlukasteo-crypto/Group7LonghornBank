@@ -1,0 +1,22 @@
+TickerSymbol,StockType,Name
+GOOG,Ordinary,Alphabet Inc.
+AAPL,Ordinary,Apple Inc.
+AMZN,Ordinary,Amazon.com Inc.
+LUV,Ordinary,Southwest Airlines
+TXN,Ordinary,Texas Instruments
+HSY,Ordinary,The Hershey Company
+V,Ordinary,Visa Inc.
+NKE,Ordinary,Nike
+VWO,ETF,Vanguard Emerging Markets ETF
+CORN,Futures,Corn
+FXAIX,Mutual Fund,Fidelity 500 Index Fund
+F,Ordinary,Ford Motor Company
+BAC,Ordinary,Bank of America Corporation
+VNQ,ETF,Vanguard REIT ETF
+NSDQ,Index Fund,Nasdaq Index Fund
+KMX,Ordinary,"CarMax, Inc."
+DIA,Index Fund,Dow Jones Industrial Average Index Fund
+SPY,Index Fund,S&P 500 Index Fund
+BEN,Ordinary,"Franklin Resources, Inc."
+FLCEX,Mutual Fund,Fidelity Large Cap Core Enhanced Index Fund
+GME,Ordinary,Gamestop Corp.

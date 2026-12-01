@@ -1,0 +1,45 @@
+@model IEnumerable<StockHolding>
+
+@{
+    ViewBag.Title = "Stock Holdings";
+}
+
+<h2>Stock Holdings</h2>
+
+<p>Displaying @Model.Count() records</p>
+
+<table class="table">
+    <thead>
+        <tr>
+                <th>@Html.DisplayNameFor(model => model.StockHoldingID)</th>
+                <th>Owner (email)</th>
+                <th>Stock Account</th>
+                <th>Ticker</th>
+                <th>@Html.DisplayNameFor(model => model.SharesPurchased)</th>
+                <th>@Html.DisplayNameFor(model => model.PurchasePrice)</th>
+                <th>@Html.DisplayNameFor(model => model.PurchaseDate)</th>
+                <th>Funding Account</th>
+                <th>@Html.DisplayNameFor(model => model.PurchaseTransactionID)</th>
+                <th>@Html.DisplayNameFor(model => model.FeeTransactionID)</th>
+                <th>@Html.DisplayNameFor(model => model.SharesRemaining)</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                    <td>@Html.DisplayFor(modelItem => item.StockHoldingID)</td>
+                    <td>@item.Account.User.Email</td>
+                    <td>@Html.DisplayFor(modelItem => item.Account.AccountNumber)</td>
+                    <td>@Html.DisplayFor(modelItem => item.Stock.Ticker)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SharesPurchased)</td>
+                    <td>@Html.DisplayFor(modelItem => item.PurchasePrice)</td>
+                    <td>@Html.DisplayFor(modelItem => item.PurchaseDate)</td>
+                    <td>@Html.DisplayFor(modelItem => item.PurchaseTransaction.Account.AccountNumber)</td>
+                    <td>@Html.DisplayFor(modelItem => item.PurchaseTransactionID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.FeeTransactionID)</td>
+                    <td>@Html.DisplayFor(modelItem => item.SharesRemaining)</td>
+            </tr>
+        }
+    </tbody>
+</table>

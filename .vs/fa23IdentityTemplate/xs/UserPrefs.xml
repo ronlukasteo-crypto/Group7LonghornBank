@@ -1,0 +1,61 @@
+﻿<Properties StartupConfiguration="{C41561AA-9BBD-4A5F-AC4E-F29FEF0AD533}|http">
+  <MonoDevelop.Ide.ItemProperties.fa23IdentityTemplate PreferredExecutionTarget="/Applications/Google Chrome.app" />
+  <MultiItemStartupConfigurations />
+  <MonoDevelop.Ide.DebuggingService.Breakpoints>
+    <BreakpointStore />
+  </MonoDevelop.Ide.DebuggingService.Breakpoints>
+  <MonoDevelop.Ide.DebuggingService.PinnedWatches />
+  <MonoDevelop.Ide.Workspace ActiveConfiguration="Debug" />
+  <MonoDevelop.Ide.Workbench ActiveDocument="fa23IdentityTemplate/Controllers/HomeController.cs">
+    <Files>
+      <File FileName="fa23IdentityTemplate/Program.cs" Line="23" Column="1" />
+      <File FileName="fa23IdentityTemplate/Views/Shared/_Layout.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/_ViewImports.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Shared/Error.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Shared/_LoginPartial.cshtml" />
+      <File FileName="fa23IdentityTemplate/Controllers/AccountController.cs" />
+      <File FileName="fa23IdentityTemplate/Controllers/HomeController.cs" Line="1" Column="1" />
+      <File FileName="fa23IdentityTemplate/Controllers/RoleAdminController.cs" />
+      <File FileName="fa23IdentityTemplate/Controllers/SeedController.cs" />
+      <File FileName="fa23IdentityTemplate/Models/ViewModels/AccountViewModels.cs" />
+      <File FileName="fa23IdentityTemplate/Models/ViewModels/RoleViewModels.cs" />
+      <File FileName="fa23IdentityTemplate/Models/AppUser.cs" />
+      <File FileName="fa23IdentityTemplate/Seeding/SeedRoles.cs" Line="1" Column="1" />
+      <File FileName="fa23IdentityTemplate/Seeding/SeedUsers.cs" Line="1" Column="1" />
+      <File FileName="fa23IdentityTemplate/Utilities/AddUser.cs" />
+      <File FileName="fa23IdentityTemplate/Views/Account/ChangePassword.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Account/Index.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Account/Login.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Account/Register.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Home/Index.cshtml" Line="1" Column="1" />
+      <File FileName="fa23IdentityTemplate/Views/RoleAdmin/Create.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/RoleAdmin/Edit.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/RoleAdmin/Index.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Seed/Index.cshtml" />
+      <File FileName="fa23IdentityTemplate/Views/Seed/Confirm.cshtml" />
+      <File FileName="fa23IdentityTemplate/DAL/AppDbContext.cs" />
+      <File FileName="fa23IdentityTemplate/fa23IdentityTemplate.csproj" Line="4" Column="26" />
+    </Files>
+    <Pads>
+      <Pad Id="ProjectPad">
+        <State name="__root__">
+          <Node name="fa23IdentityTemplate" expanded="True">
+            <Node name="fa23IdentityTemplate" expanded="True">
+              <Node name="Dependencies" expanded="True">
+                <Node name="PackageDependencies" expanded="True" />
+              </Node>
+              <Node name="Controllers" expanded="True">
+                <Node name="HomeController.cs" selected="True" />
+              </Node>
+              <Node name="DAL" expanded="True" />
+              <Node name="Seeding" expanded="True" />
+              <Node name="Views" expanded="True">
+                <Node name="Home" expanded="True" />
+              </Node>
+            </Node>
+          </Node>
+        </State>
+      </Pad>
+    </Pads>
+  </MonoDevelop.Ide.Workbench>
+</Properties>
