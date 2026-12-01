@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Group7LonghornBank.Utilities;
 
 namespace Group7LonghornBank.Models
 {
@@ -45,5 +46,35 @@ namespace Group7LonghornBank.Models
 
         public List<Transaction> Transactions { get; set; } = new List<Transaction>();
         public List<StockHolding> StockHoldings { get; set; } = new List<StockHolding>();
+
+        //--SADIEN--
+        //Calculated (get-only), not stored, so they need no migration (like RegistrationSubtotal in class)
+
+        //D17: "XXXXXX0003" for customer pages
+        [Display(Name = "Account Number")]
+        public String MaskedNumber
+        {
+            get { return BankRules.MaskAccountNumber(AccountNumber); }
+        }
+
+        //Spec: transfer dropdowns show account name, masked number, and current balance
+        public String DropdownText
+        {
+            get { return AccountName + " | " + MaskedNumber + " | " + Balance.ToString("C"); }
+        }
+
+        //D11: inactive accounts stay visible and are labeled "Inactive"
+        [Display(Name = "Status")]
+        public String StatusText
+        {
+            get
+            {
+                if (IsActive)
+                {
+                    return "Active";
+                }
+                return "Inactive";
+            }
+        }
     }
 }

@@ -1391,21 +1391,27 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 
 #### L0 - TransactionRules helper (do this first; Sadien's S4 needs it)
 - **Prompt:** "I am Lukas. Do L0."
-- **Files:** `Utilities/TransactionRules.cs` (new); `Models/TransactionType.cs`: add `Bonus` after `Fee` (OD3, ask first; P5 needs it)
-- **Depends on:** S0 (BankRules.GetAge), H0 (IEmailService interface)
-- **Build:** every method in §5.2 exactly as described. `GetIraContributionsAsync` counts deposits and
-  incoming transfers (amount > 0 from the IRA's point of view), Approved and Pending, `IsActive == true`
-  (D5, D23). `SendInsufficientFundsEmailAsync` writes a plain message: what was attempted, the account
-  (masked), the amount, and that nothing was charged.
+- **STATUS: mostly done.** `Utilities/TransactionRules.cs` exists with every §5.2 member **except**
+  `SendInsufficientFundsEmailAsync`. That method and the `Bonus` enum member moved to **L1** (see L1,
+  "Carried over from L0"). Do not redo the finished methods.
+- **Files:** `Utilities/TransactionRules.cs` (done, minus the email method)
 - **Done when:**
-  - [ ] Build passes. A temporary test shows cbaker's IRA (2290000023) has $1,500 contributed and $3,500 remaining. Remove the test code.
+  - [x] Build passes; constants, `GetIraContributionsAsync`, `GetRemainingIraContributionAsync`, `CanContributeToIra`, `IsQualifiedDistribution`, `WouldOverdraw` are written.
+  - [ ] cbaker's IRA (2290000023) shows $1,500 contributed and $3,500 remaining (checked in L1 or L3 with a temporary test; remove it after).
 
 #### L1 - Account detail page + transaction search and sort
 - **Prompt:** "I am Lukas. Do L1."
 - **Files:** `TransactionsController` (AccountDetail, DetailedSearch, DisplaySearchResults),
   `Views/Transactions/AccountDetail.cshtml`, `Views/Transactions/DetailedSearch.cshtml`,
   `AccountDetailViewModel` (Account + List<Transaction>), `TransactionSearchViewModel` (§4.6)
-- **Depends on:** S0
+- **Depends on:** S0; **H0 (`IEmailService`) for the carried-over email method**
+- **Carried over from L0 (do these first, before the L1 pages):**
+  1. Add `SendInsufficientFundsEmailAsync(IEmailService emailService, AppUser user, Account account, Decimal decAttempted, String strWhatHappened)`
+     to `Utilities/TransactionRules.cs` exactly as in §5.2 (D2/D15). It writes a plain message: what was
+     attempted, the account (masked with `BankRules.MaskAccountNumber`), the amount, and that nothing was
+     charged. If H0 isn't merged yet (no `Services/IEmailService.cs`), stop and tell the user Heidi owns it.
+  2. Add `Bonus` to `Models/TransactionType.cs` after `Fee` (OD3; ask first; no migration). P5 needs it.
+  3. Verify cbaker's IRA 2290000023: $1,500 contributed, $3,500 remaining, with a temporary test; remove it.
 - **Build:**
   - Customers: own accounts only, and redirect to Apply if `HasAnyAccountAsync` is false. Employees and
     admins: any account (this is the spec's "employee transaction search").

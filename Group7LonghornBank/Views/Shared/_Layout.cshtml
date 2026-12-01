@@ -1,49 +1,85 @@
-﻿@using Microsoft.AspNetCore.Authorization
+﻿@* --SADIEN-- *@
+@using Microsoft.AspNetCore.Authorization
 @inject IAuthorizationService AuthorizationService
 
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8" />
+    @* Spec: mobile-friendly layout (viewport tag) *@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@ViewBag.Title - Book Store</title>
+    <title>@ViewBag.Title - Longhorn Bank</title>
     <link href="~/lib/twitter-bootstrap/css/bootstrap.css" rel="stylesheet" />
 </head>
 <body>
     <div>
-        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#nav-content" aria-controls="nav-content" aria-expanded="false" aria-label="Toggle navigation">
+        @* Bootstrap 5 collapsing navbar: the toggler collapses the links into a hamburger on narrow screens *@
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary px-3">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav-content" aria-controls="nav-content" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="nav-content">
-                <ul class="navbar-nav mr-auto">
+                <ul class="navbar-nav me-auto">
+                    @* Everyone sees Home *@
                     <li class="nav-item">
                         <a asp-controller="Home" asp-action="Index" class="nav-link">Home</a>
                     </li>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="seedDataDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Seed Data</a>
-                        <ul class="dropdown-menu" aria-labelledby="seedDataDropdown">
-                            <li><a asp-controller="Customers" asp-action="Index" class="dropdown-item">Customers</a></li>
-                            <li><a asp-controller="Employees" asp-action="Index" class="dropdown-item">Employees</a></li>
-                            <li><a asp-controller="BankAccounts" asp-action="Index" class="dropdown-item">Accounts</a></li>
-                            <li><a asp-controller="Transactions" asp-action="Index" class="dropdown-item">Transactions</a></li>
-                            <li><a asp-controller="StockTypes" asp-action="Index" class="dropdown-item">Stock Types</a></li>
-                            <li><a asp-controller="Stocks" asp-action="Index" class="dropdown-item">Stocks</a></li>
-                            <li><a asp-controller="StockHoldings" asp-action="Index" class="dropdown-item">Stock Holdings</a></li>
-                            <li><a asp-controller="StockSales" asp-action="Index" class="dropdown-item">Stock Sales</a></li>
-                            <li><a asp-controller="Disputes" asp-action="Index" class="dropdown-item">Disputes</a></li>
-                            <li><hr class="dropdown-divider" /></li>
-                            <li><a asp-controller="Seed" asp-action="Index" class="dropdown-item">Seed Page</a></li>
-                        </ul>
-                    </li>
-                    @if (User.Identity.IsAuthenticated)
+
+                    @if (User.Identity.IsAuthenticated == false)
                     {
-                        @if (User.IsInRole("Admin"))
-                        {
-                            <li>
-                                <a asp-controller="RoleAdmin" asp-action="Index" class="nav-link">Manage Users</a>
-                            </li>
-                        }
+                        @* Anonymous: link for new customers to apply (Log In comes from _LoginPartial) *@
+                        <li class="nav-item">
+                            <a asp-controller="Account" asp-action="Register" class="nav-link">Open an Account</a>
+                        </li>
+                    }
+                    else if (User.IsInRole("Customer"))
+                    {
+                        <li class="nav-item"><a asp-controller="BankAccounts" asp-action="Index" class="nav-link">My Accounts</a></li>
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="Deposit" class="nav-link">Deposit</a></li>
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="Withdraw" class="nav-link">Withdraw</a></li>
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="Transfer" class="nav-link">Transfer</a></li>
+                        <li class="nav-item"><a asp-controller="Portfolio" asp-action="Index" class="nav-link">Invest</a></li>
+                        <li class="nav-item"><a asp-controller="Stocks" asp-action="Index" class="nav-link">Securities</a></li>
+                        <li class="nav-item"><a asp-controller="Account" asp-action="Index" class="nav-link">Profile</a></li>
+                    }
+                    else if (User.IsInRole("Admin"))
+                    {
+                        @* Admin sees everything an employee does, plus the admin pages (CLAUDE.md 5.3) *@
+                        <li class="nav-item"><a asp-controller="Admin" asp-action="Index" class="nav-link">Admin Home</a></li>
+                        <li class="nav-item"><a asp-controller="Customers" asp-action="Index" class="nav-link">Customers</a></li>
+                        <li class="nav-item"><a asp-controller="Employees" asp-action="Index" class="nav-link">Employees</a></li>
+                        <li class="nav-item"><a asp-controller="BankAccounts" asp-action="Manage" class="nav-link">Accounts</a></li>
+                        <li class="nav-item"><a asp-controller="Disputes" asp-action="Index" class="nav-link">Disputes</a></li>
+                        <li class="nav-item"><a asp-controller="Admin" asp-action="PendingDeposits" class="nav-link">Deposits</a></li>
+                        <li class="nav-item"><a asp-controller="Portfolio" asp-action="PendingApplications" class="nav-link">Investment Apps</a></li>
+                        <li class="nav-item"><a asp-controller="Stocks" asp-action="Index" class="nav-link">Securities</a></li>
+                        <li class="nav-item"><a asp-controller="StockTypes" asp-action="Index" class="nav-link">Stock Types</a></li>
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="Lookup" class="nav-link">Find Account</a></li>
+                        <li class="nav-item"><a asp-controller="RoleAdmin" asp-action="Index" class="nav-link">Manage Users</a></li>
+                        <li class="nav-item"><a asp-controller="Account" asp-action="Index" class="nav-link">Profile</a></li>
+                    }
+                    else if (User.IsInRole("Employee"))
+                    {
+                        <li class="nav-item"><a asp-controller="Employees" asp-action="Home" class="nav-link">Employee Home</a></li>
+                        <li class="nav-item"><a asp-controller="Customers" asp-action="Index" class="nav-link">Customers</a></li>
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="Lookup" class="nav-link">Find Account</a></li>
+                        <li class="nav-item"><a asp-controller="Account" asp-action="Index" class="nav-link">Profile</a></li>
+                    }
+
+                    @* Phase 1 seed list pages and the Seed page: admins only. /Seed/Index stays reachable by URL
+                       because re-seeding before submission uses it (CLAUDE.md section 6). *@
+                    @if (User.Identity.IsAuthenticated && User.IsInRole("Admin"))
+                    {
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="seedDataDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Seed Data</a>
+                            <ul class="dropdown-menu" aria-labelledby="seedDataDropdown">
+                                <li><a asp-controller="Transactions" asp-action="Index" class="dropdown-item">Transactions</a></li>
+                                <li><a asp-controller="StockHoldings" asp-action="Index" class="dropdown-item">Stock Holdings</a></li>
+                                <li><a asp-controller="StockSales" asp-action="Index" class="dropdown-item">Stock Sales</a></li>
+                                <li><hr class="dropdown-divider" /></li>
+                                <li><a asp-controller="Seed" asp-action="Index" class="dropdown-item">Seed Page</a></li>
+                            </ul>
+                        </li>
                     }
                 </ul>
             </div>
@@ -60,6 +96,7 @@
     <script src="~/lib/twitter-bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="~/lib/jquery-validate/jquery.validate.js"></script>
     <script src="~/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 
 </body>
 </html>

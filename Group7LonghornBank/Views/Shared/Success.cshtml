@@ -1,0 +1,19 @@
+@* --SADIEN-- *@
+@* Shared confirmation page. Mirrors Error.cshtml but in green. Controllers call: return View("Success", new String[] { "message" }); *@
+@model String[]
+
+@{
+    ViewData["Title"] = "Success";
+}
+
+<h1>Success</h1>
+
+@if (Model != null)
+{
+    foreach (String message in Model)
+    {
+        <div class="alert alert-success">@message</div>
+    }
+}
+
+<a asp-action="Index" asp-controller="Home" class="btn btn-success">Home</a>
