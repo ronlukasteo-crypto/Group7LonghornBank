@@ -1,4 +1,4 @@
 {
     "appService.preDeployTask": "publish-release",
-    "appService.deploySubpath": "fa23IdentityTemplate/bin/Release/net10.0/publish"
+    "appService.deploySubpath": "Group7LonghornBank/bin/Release/net10.0/publish"
 }

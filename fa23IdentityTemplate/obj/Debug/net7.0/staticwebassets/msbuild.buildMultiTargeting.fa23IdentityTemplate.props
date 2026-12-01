@@ -1,3 +1,0 @@
-﻿<Project>
-  <Import Project="../build/fa23IdentityTemplate.props" />
-</Project>
