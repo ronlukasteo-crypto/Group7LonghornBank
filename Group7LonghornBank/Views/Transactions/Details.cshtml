@@ -1,0 +1,117 @@
+@* --LUKAS-- *@
+@model Transaction
+
+@{
+    ViewBag.Title = "Transaction Details";
+    Boolean bolFull = ViewBag.ShowFullAccountNumber;
+    List<Dispute> disputes = ViewBag.Disputes;
+}
+
+<h2>Transaction @Model.TransactionID</h2>
+
+@* D23: a transaction removed by an accepted dispute stays reachable by URL but is labeled *@
+@if (Model.IsActive == false)
+{
+    <div class="alert alert-warning">This transaction was removed after an accepted dispute.</div>
+}
+
+<dl class="row">
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.TransactionID)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.TransactionID)</dd>
+
+    @* D24: amount from this account's point of view (negative = money out) *@
+    <dt class="col-sm-3">Amount</dt>
+    <dd class="col-sm-9">@Model.SignedAmount.ToString("C")</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.TransactionDate)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.TransactionDate)</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.TransactionType)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.TransactionType)</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.Description)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Description)</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.Comments)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Comments)</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.ApprovalStatus)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.ApprovalStatus)</dd>
+
+    @* the account this transaction belongs to: name plus number (masked for customers) *@
+    <dt class="col-sm-3">Account</dt>
+    <dd class="col-sm-9">
+        @Model.Account.AccountName -
+        @if (bolFull)
+        {
+            @Model.Account.AccountNumber
+        }
+        else
+        {
+            @Model.Account.MaskedNumber
+        }
+    </dd>
+
+    @* a transfer is two linked transactions; show the account on the other side *@
+    @if (Model.LinkedTransaction != null)
+    {
+        <dt class="col-sm-3">Linked Account</dt>
+        <dd class="col-sm-9">
+            @Model.LinkedTransaction.Account.AccountName -
+            @if (bolFull)
+            {
+                @Model.LinkedTransaction.Account.AccountNumber
+            }
+            else
+            {
+                @Model.LinkedTransaction.Account.MaskedNumber
+            }
+            (transaction @Model.LinkedTransactionID)
+        </dd>
+    }
+</dl>
+
+@* dispute section appears only when the transaction has disputes, newest first *@
+@if (disputes.Count > 0)
+{
+    <h4>Disputes</h4>
+    @foreach (Dispute dispute in disputes)
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">@Html.DisplayNameFor(model => dispute.DisputeStatus)</dt>
+                    <dd class="col-sm-9">@Html.DisplayFor(model => dispute.DisputeStatus)</dd>
+
+                    <dt class="col-sm-3">@Html.DisplayNameFor(model => dispute.CustomerComment)</dt>
+                    <dd class="col-sm-9">@Html.DisplayFor(model => dispute.CustomerComment)</dd>
+
+                    @* the admin's comment sits directly below the customer's, whatever the status *@
+                    <dt class="col-sm-3">@Html.DisplayNameFor(model => dispute.AdminComment)</dt>
+                    <dd class="col-sm-9">@Html.DisplayFor(model => dispute.AdminComment)</dd>
+
+                    <dt class="col-sm-3">@Html.DisplayNameFor(model => dispute.CorrectAmount)</dt>
+                    <dd class="col-sm-9">@Html.DisplayFor(model => dispute.CorrectAmount)</dd>
+
+                    <dt class="col-sm-3">@Html.DisplayNameFor(model => dispute.DeleteRequested)</dt>
+                    <dd class="col-sm-9">@(dispute.DeleteRequested ? "Yes" : "No")</dd>
+
+                    @* the seeded disputes have no resolving admin, so check for null *@
+                    @if (dispute.ResolvedBy != null)
+                    {
+                        <dt class="col-sm-3">Resolved By</dt>
+                        <dd class="col-sm-9">@dispute.ResolvedBy.Email</dd>
+                    }
+                </dl>
+            </div>
+        </div>
+    }
+}
+
+<p>
+    @if (ViewBag.ShowDisputeButton == true)
+    {
+        <a asp-controller="Disputes" asp-action="Create" asp-route-transactionId="@Model.TransactionID" class="btn btn-warning">Dispute This Transaction</a>
+    }
+    <a asp-action="AccountDetail" asp-route-id="@Model.AccountID" class="btn btn-secondary">Back to Account</a>
+</p>

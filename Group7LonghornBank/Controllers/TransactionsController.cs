@@ -90,6 +90,60 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
+        // GET: Transactions/Details/5
+        // One transaction with its account(s) and any disputes (spec: transaction detail page)
+        public async Task<IActionResult> Details(int? id)
+        {
+            //no id in the URL
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please specify a transaction to view." });
+            }
+
+            //load the transaction, its account and owner, the other half of a transfer, and the disputes with their resolving admin
+            Transaction? transaction = await _context.Transactions
+                                            .Include(t => t.Account).ThenInclude(a => a.User)
+                                            .Include(t => t.LinkedTransaction).ThenInclude(l => l!.Account)
+                                            .Include(t => t.Disputes).ThenInclude(d => d.ResolvedBy)
+                                            .FirstOrDefaultAsync(t => t.TransactionID == id);
+
+            //id doesn't match a record
+            if (transaction == null)
+            {
+                return View("Error", new String[] { "This transaction does not exist in the database." });
+            }
+
+            //customers may only see their own transactions; employees and admins may see any
+            if (User.IsInRole("Customer") && transaction.Account.User.UserName != User.Identity!.Name)
+            {
+                return View("Error", new String[] { "You are not authorized to view this transaction." });
+            }
+
+            //customers see XXXXXX0003, employees and admins the full number (D17)
+            ViewBag.ShowFullAccountNumber = (User.IsInRole("Customer") == false);
+
+            //newest dispute first
+            ViewBag.Disputes = transaction.Disputes.OrderByDescending(d => d.DisputeID).ToList();
+
+            //D14: the Dispute button shows only to the owning customer, with an active profile, on an active
+            //Approved transaction, with no dispute waiting (Submitted) and none ever Accepted
+            Boolean bolShowDisputeButton = false;
+            if (User.IsInRole("Customer")
+                && transaction.Account.User.IsActive == true
+                && transaction.IsActive == true
+                && transaction.ApprovalStatus == ApprovalStatus.Approved)
+            {
+                //DisputeStatus.Accepted (= 1) is added to the enum in H5, so compare the number until then
+                Boolean bolWaiting = transaction.Disputes.Any(d => d.DisputeStatus == DisputeStatus.Submitted);
+                Boolean bolAccepted = transaction.Disputes.Any(d => (Int32)d.DisputeStatus == 1);
+                bolShowDisputeButton = (bolWaiting == false && bolAccepted == false);
+            }
+            ViewBag.ShowDisputeButton = bolShowDisputeButton;
+
+            return View(transaction);
+        }
+
+        //--LUKAS--
         //packages the account, the transactions to list, and the pending deposits for the AccountDetail view
         private AccountDetailViewModel BuildAccountDetailViewModel(Account account, List<Transaction> shownTransactions)
         {
