@@ -34,18 +34,56 @@ namespace Group7LonghornBank.Models
         [Display(Name = "Email")]
         public string Email { get; set; }
 
-        //NOTE: Here is the property for phone number
+        //--SADIEN--
+        //D19 + Q&A #65: 10 digits, with or without common formatting ((512) 555-1234, 512-555-1234, 5125551234); no letters
         [Required(ErrorMessage = "Phone number is required")]
-        [Phone]
+        [RegularExpression(@"^\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}$", ErrorMessage = "Phone number must be 10 digits, for example 5125551234 or (512) 555-1234.")]
         [Display(Name = "Phone Number")]
         public string PhoneNumber { get; set; }
 
 
-        //TODO: Add any fields that you need for creating a new user
         //First name is provided as an example
         [Required(ErrorMessage = "First name is required.")]
         [Display(Name = "First Name")]
         public String FirstName { get; set; }
+
+        //--SADIEN--
+        //S2: the rest of the customer profile fields (all required except middle initial)
+        //D19: middle initial is optional, but if given it must be exactly 1 letter
+        [RegularExpression(@"^[A-Za-z]$", ErrorMessage = "Middle initial must be a single letter.")]
+        [Display(Name = "Middle Initial")]
+        public String? MiddleInitial { get; set; }
+
+        [Required(ErrorMessage = "Last name is required.")]
+        [Display(Name = "Last Name")]
+        public String LastName { get; set; }
+
+        [Required(ErrorMessage = "Street address is required.")]
+        [Display(Name = "Street Address")]
+        public String Street { get; set; }
+
+        [Required(ErrorMessage = "City is required.")]
+        [Display(Name = "City")]
+        public String City { get; set; }
+
+        //D19: state = 2 letters
+        [Required(ErrorMessage = "State is required.")]
+        [RegularExpression(@"^[A-Za-z]{2}$", ErrorMessage = "State must be a 2-letter abbreviation, for example TX.")]
+        [Display(Name = "State")]
+        public String State { get; set; }
+
+        //D19: ZIP = 5 digits (a String, because ZIP codes can start with 0)
+        [Required(ErrorMessage = "ZIP code is required.")]
+        [RegularExpression(@"^\d{5}$", ErrorMessage = "ZIP code must be 5 digits.")]
+        [Display(Name = "ZIP Code")]
+        public String Zip { get; set; }
+
+        //nullable so a blank date fails [Required] instead of defaulting to 1/1/0001
+        //(the "must be in the past" check is in AccountController.Register)
+        [Required(ErrorMessage = "Birthday is required.")]
+        [DataType(DataType.Date)]
+        [Display(Name = "Birthday")]
+        public DateTime? Birthday { get; set; }
 
 
         //NOTE: Here is the logic for putting in a password
@@ -55,13 +93,16 @@ namespace Group7LonghornBank.Models
         [Display(Name = "Password")]
         public string Password { get; set; }
 
+        //--SADIEN--
+        //S2: confirm password is required too (template left it optional)
+        [Required(ErrorMessage = "Please confirm your password.")]
         [DataType(DataType.Password)]
         [Display(Name = "Confirm password")]
         [Compare("Password", ErrorMessage = "The password and confirmation password do not match.")]
         public string ConfirmPassword { get; set; }
     }
 
-    //NOTE: This is the view model used to allow the user to 
+    //NOTE: This is the view model used to allow the user to
     //change their password
     public class ChangePasswordViewModel
     {

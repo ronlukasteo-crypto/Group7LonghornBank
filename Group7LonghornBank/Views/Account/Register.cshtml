@@ -1,53 +1,108 @@
-﻿@model RegisterViewModel
+﻿@* --SADIEN-- *@
+@* S2: new customers create their profile here. Email is the username. After registering they go to Apply (S4). *@
+@model RegisterViewModel
 
 @{
     ViewData["Title"] = "Register";
 }
 
-<h1>Register a New User</h1>
+<h1>Create Your Customer Profile</h1>
+<p>All fields are required except middle initial. After you register, you'll apply for your first account.</p>
 
 <hr />
-<div class="row">
-    <div class="col-md-4">
-        <form asp-action="Register" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-            <!--TODO: Add controls for custom user properties-->
-            <!--Firstname is included as an example-->
-            <div class="form-group">
-                <label asp-for="FirstName" class="control-label"></label>
-                <input asp-for="FirstName" class="form-control" />
-                <span asp-validation-for="FirstName" class="text-danger"></span>
-            </div>
+<form asp-action="Register" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
-            <!--These properties need to stay.-->
-            <div class="form-group">
-                <label asp-for="Email" class="control-label"></label>
-                <input asp-for="Email" class="form-control" />
-                <span asp-validation-for="Email" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="PhoneNumber" class="control-label"></label>
-                <input asp-for="PhoneNumber" class="form-control" />
-                <span asp-validation-for="PhoneNumber" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="Password" class="control-label"></label>
-                <input asp-for="Password" class="form-control" />
-                <span asp-validation-for="Password" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="ConfirmPassword" class="control-label"></label>
-                <input asp-for="ConfirmPassword" class="form-control" />
-                <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
-            </div>
-            <br />
-            <div class="form-group">
-                <input type="submit" value="Register" class="btn btn-primary" />
-            </div>
-        </form>
+    @* --SADIEN-- *@
+    @* Name: three fields side by side on wide screens, stacked on phones *@
+    <div class="row">
+        <div class="col-md-5 form-group mb-3">
+            <label asp-for="FirstName" class="control-label"></label>
+            <input asp-for="FirstName" class="form-control" />
+            <span asp-validation-for="FirstName" class="text-danger"></span>
+        </div>
+        <div class="col-md-2 form-group mb-3">
+            <label asp-for="MiddleInitial" class="control-label"></label>
+            <input asp-for="MiddleInitial" class="form-control" maxlength="1" />
+            <span asp-validation-for="MiddleInitial" class="text-danger"></span>
+        </div>
+        <div class="col-md-5 form-group mb-3">
+            <label asp-for="LastName" class="control-label"></label>
+            <input asp-for="LastName" class="form-control" />
+            <span asp-validation-for="LastName" class="text-danger"></span>
+        </div>
     </div>
-</div>
 
-<div>
-    <a asp-controller="Home" asp-action="Index">Home</a>
+    @* --SADIEN-- *@
+    @* Address *@
+    <div class="row">
+        <div class="col-12 form-group mb-3">
+            <label asp-for="Street" class="control-label"></label>
+            <input asp-for="Street" class="form-control" />
+            <span asp-validation-for="Street" class="text-danger"></span>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="City" class="control-label"></label>
+            <input asp-for="City" class="form-control" />
+            <span asp-validation-for="City" class="text-danger"></span>
+        </div>
+        <div class="col-md-2 form-group mb-3">
+            <label asp-for="State" class="control-label"></label>
+            <input asp-for="State" class="form-control" maxlength="2" placeholder="TX" />
+            <span asp-validation-for="State" class="text-danger"></span>
+        </div>
+        <div class="col-md-4 form-group mb-3">
+            <label asp-for="Zip" class="control-label"></label>
+            <input asp-for="Zip" class="form-control" maxlength="5" />
+            <span asp-validation-for="Zip" class="text-danger"></span>
+        </div>
+    </div>
+
+    @* --SADIEN-- *@
+    @* Contact info and birthday *@
+    <div class="row">
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="PhoneNumber" class="control-label"></label>
+            <input asp-for="PhoneNumber" class="form-control" placeholder="5125551234" />
+            <span asp-validation-for="PhoneNumber" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="Birthday" class="control-label"></label>
+            <input asp-for="Birthday" type="date" class="form-control" />
+            <span asp-validation-for="Birthday" class="text-danger"></span>
+        </div>
+    </div>
+
+    @* --SADIEN-- *@
+    @* Login info: the email is the username *@
+    <div class="row">
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="Email" class="control-label"></label>
+            <input asp-for="Email" class="form-control" />
+            <span asp-validation-for="Email" class="text-danger"></span>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="Password" class="control-label"></label>
+            <input asp-for="Password" class="form-control" />
+            <span asp-validation-for="Password" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 form-group mb-3">
+            <label asp-for="ConfirmPassword" class="control-label"></label>
+            <input asp-for="ConfirmPassword" class="form-control" />
+            <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+        </div>
+    </div>
+
+    <div class="form-group mt-2">
+        <input type="submit" value="Register" class="btn btn-primary" />
+    </div>
+</form>
+
+<div class="mt-3">
+    <a asp-controller="Home" asp-action="Index">Home</a> |
+    <a asp-controller="Account" asp-action="Login">Already a customer? Log in</a>
 </div>
