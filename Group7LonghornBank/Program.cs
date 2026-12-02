@@ -61,6 +61,10 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<IGeminiService, GeminiService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 
+//--PRESTON--
+//P0 (CLAUDE.md 5.4): live stock price service
+builder.Services.AddScoped<IStockPriceService, StockPriceService>();
+
 //build the app
 var app = builder.Build();
 
