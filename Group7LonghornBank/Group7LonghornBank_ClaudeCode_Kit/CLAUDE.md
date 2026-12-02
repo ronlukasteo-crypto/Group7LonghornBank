@@ -117,6 +117,12 @@ the conflict in one or two sentences, give a recommendation, and wait. Don't gue
 | Account numbers | `long`, 10 digits, first 2290000001, next = highest existing + 1 (seed ends at 2290000028). | 2,290,000,001 is bigger than the largest `int` (2,147,483,647). |
 | Seed counts (must be exact at grading) | 51 customers, 22 employees, 28 accounts, 21 stocks, 28 transactions, 8 stock purchases (StockHoldings), 3 disputes, plus the Identity roles. | §7.5 checks these before submission. |
 
+**Seed exceptions (the seed scored 100; never rewrite old rows or validate them against the new rules).**
+- Seed tx 7 is an IRA deposit dated in the past (OD2 applies only to new records); seed tx 3 is an Approved $6,000 deposit (D1 applies only to new deposits).
+- Seed dispute on tx 7 is `Adjusted` but the transaction amount and description are unchanged (D14 applies only to new resolutions).
+- Every seeded dispute has `ResolvedByUserID = null`. Detail views must null-check the resolving admin (L2, H5) and show nothing instead of crashing.
+- Seed fee and transfer descriptions use tickers and no "account" word (`Fee: AAPL`, `Transfer to 2290000021`); D21 copies that style for new rows.
+
 ### 3.2 Decisions (follow these exactly)
 
 | ID | Rule | Source |
@@ -127,7 +133,7 @@ the conflict in one or two sentences, give a recommendation, and wait. Don't gue
 | D4 | **IRA ages are inclusive:** a customer can contribute if age ≤ 70. A distribution is qualified if age ≥ 65. Age = whole years as of today, from Birthday. | Q51 |
 | D5 | **IRA contribution limit:** $5,000 total. Contributions = deposits (including the initial deposit) and transfers **into** the IRA, counting Approved **and Pending**, active only. Transfers out do not reduce the total. Don't filter by year (spec says only this year matters). Over the limit → show a descriptive error that states the remaining amount and offer three choices: **change the amount to the remaining amount automatically**, **edit the amount**, or **cancel**. If the remaining amount is $0, offer only edit/cancel. | Spec; Q52, Q53 |
 | D6 | **IRA distributions** (withdrawals and transfers out of an IRA): qualified (age ≥ 65) → no fee, no limit beyond the balance. Unqualified → withdrawal amount max **$3,000**, plus a **$30 fee**. The customer must actively choose (no default): **add the fee on top** (account loses amount + $30) or **include the fee in the amount** (customer receives amount − $30; account loses amount). The fee is its own Transaction, type Fee, description `Fee: Unqualified IRA distribution`. | Spec; Q55; ERD guide |
-| D7 | **Fees:** $10 per stock purchase (per transaction, not per share), $15 per stock sale, $30 per unqualified IRA distribution. Every fee is a separate Transaction of type Fee. Sale fee comes from the portfolio's cash; a sale is allowed if cash + sale proceeds ≥ $15 (record full proceeds as a Deposit and the fee separately). Purchase fee account: **see OD1**. | Spec; Q35, Q46 |
+| D7 | **Fees:** $10 per stock purchase (per transaction, not per share), $15 per stock sale, $30 per unqualified IRA distribution. Every fee is a separate Transaction of type Fee. Sale fee comes from the portfolio's cash; a sale is allowed if cash + sale proceeds ≥ $15 (record full proceeds as a Deposit and the fee separately). Purchase fee account: **always the investment account's cash** (OD1), even when another account funds the shares. | Spec; seed; Q46 |
 | D8 | **Stock prices** come from a live web service. Every stock has a real ticker. If a price is unavailable, show "Current stock prices are temporarily unavailable. Please try again later." The site must not crash. No purchase or sale without a current price; a failed attempt changes nothing. On the portfolio page keep showing holdings, but show the price and every total that depends on it as "Unavailable". Never substitute $0 or show an old price as current. Use the price shown to the customer to record the trade; at confirmation still re-check funds, shares, and rules. | Spec; Q23, Q28, Q30, Q31, Q33 |
 | D9 | **Balanced portfolio:** at least **2 different** ordinary stocks, at least 1 index fund, at least 1 mutual fund, counting only lots with remaining shares > 0. (Seed type names: `Ordinary`, `Index Fund`, `Mutual Fund`, `ETF`, `Futures`.) **Bonus** = 10% × (current stock value + cash balance) before the bonus, rounded to cents, posted to the portfolio cash as type Bonus, description `Balanced Portfolio Bonus`. Inactive investment accounts still get it if balanced. No limit on how often the admin runs it. | Spec; Q25, Q32, Q38 |
 | D10 | **Investment accounts** need admin approval (Pending → Approved/Rejected) before any stock purchase. Pending applications show on the admin home page. One investment account and one IRA per customer (count every status except a Rejected investment application). Unlimited checking and savings. | Spec; Q37, Q44 |
@@ -141,7 +147,7 @@ the conflict in one or two sentences, give a recommendation, and wait. Don't gue
 | D18 | **Passwords** use the same Identity settings as HW4 (already in `Program.cs`). Don't change them; seeded passwords like `gazing` must keep working. | Q59 |
 | D19 | **Validation** like the homeworks: ZIP = 5 digits, state = 2 letters, middle initial = 1 letter (optional), phone = 10 digits **with or without** common formatting (`1234567890`, `(123) 456-7890`, `123-456-7890`; no letters). Q65 says there is no required format, so don't reject a formatted number. Use `[RegularExpression]`, `[Required]`, `[StringLength]`, for example `^\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}$` for phone. | Q65 |
 | D20 | **Description vs. Comments:** when the spec dictates wording (transfers, stock trades, fees, bonus, dispute prefix), the system writes `Description`. Customer-typed text goes in `Description` for plain deposits/withdrawals, and in `Comments` everywhere else. Both are optional for the customer. | Spec; ERD |
-| D21 | **Spec wording for system descriptions** (new records; leave seed rows as they are): transfer out `Transfer to account 2290000021`, transfer in `Transfer from account 2290000022`, purchase withdrawal `Stock Purchase - Account 2290000024`, purchase fee `Fee: Apple Inc.` (stock **name**), sale fee `Fee for sale of Apple Inc.`, bonus `Balanced Portfolio Bonus`, sale deposit = stock name, shares sold, purchase price(s), current price, total gain/loss. | Spec |
+| D21 | **Wording for system descriptions** (new records; copy the style of the seed rows so old and new rows look alike): transfer out `Transfer to 2290000021`, transfer in `Transfer from 2290000022`, purchase withdrawal `Stock Purchase - Account 2290000024`, purchase fee `Fee: AAPL` (the **ticker**, as in the seed), sale fee `Fee for sale of AAPL`, bonus `Balanced Portfolio Bonus`, sale deposit = stock name, shares sold, purchase price(s), current price, total gain/loss. | Seed; spec |
 | D22 | **Transfers** are immediate (no approval, even if ≥ $5,000), only between the customer's own active accounts (checking, savings, IRA, approved investment cash). Two Transfer transactions linked to each other through `LinkedTransactionID`. A confirmation page with Confirm/Cancel comes first. | Spec; Q15 |
 | D23 | **Inactive transactions** (deleted by an accepted dispute) are hidden from transaction lists, searches, and counts, and never count toward balances or IRA totals. | Q82 |
 | D24 | **Transaction search amount range** compares the absolute amount (`Math.Abs`), inclusive on both ends. Results show amounts from the account's point of view (signed). | Wireframe; spec |
@@ -154,11 +160,12 @@ the conflict in one or two sentences, give a recommendation, and wait. Don't gue
 **OD1, OD2, and OD3 are all DECIDED.** Tasks that cite an ID
 below use the decision as written. Don't edit this file yourself unless the user asks.
 
-- **OD1 (purchase fee): follow Q35.** The fee is paid by the account that funded the purchase, so that
-  account must cover shares × price + $10. Fee description stays `Fee: [Stock Name]` and
-  `StockHolding.FeeTransactionID` links it. The portfolio's total fees must include purchase fees even
-  when they sit on another account. The team treats Q35 as final; do not ask about it again and do not
-  wait on Slack.
+- **OD1 (purchase fee): follow the seed.** The $10 fee is always a Fee transaction on the **investment
+  account** (its cash), as in all 8 seeded purchases (seed tx 14 is on the stock account even though the
+  AAPL shares were funded from checking). The funding account pays only shares × price. Two checks happen
+  before anything is saved (D2): the funding account must cover shares × price, and the investment cash must
+  cover $10. Fee description is `Fee: [TICKER]` (D21) and `StockHolding.FeeTransactionID` links it. This
+  replaces the earlier "Q35 is final" decision, because the seed (graded 100) settled it.
 - **OD2 (dates): decided as recommended.** Past dates are allowed for ordinary deposits, withdrawals, and
   transfers (Q6). Stock purchases and any IRA contribution (deposit or transfer into an IRA) must be
   today or later (Q36, Q54). Sales: not before the purchase date of any lot sold.
@@ -170,7 +177,7 @@ Reference table (original reasoning):
 
 | ID | Question | Conflict | Recommendation | Blocks |
 |---|---|---|---|---|
-| OD1 | Which account pays the **$10 purchase fee** when stock is bought with checking/savings money? | Q35 says the fee comes from whichever account funded the purchase. The spec text, ERD guide, wireframe, and seed rows put the fee in the portfolio's cash. | Follow **Q35**, because it is the only source that answers this exact question: fee comes from the funding account, so the funding account must cover shares × price + $10. Fee description is still `Fee: [Stock Name]`, and `StockHolding.FeeTransactionID` still links it, so "total fees incurred" on the portfolio page still works (list purchase fees there even when they sit on another account). Caution: seed tx 13/14 and the ERD guide put the fee on the investment account, and Q13 points the same way. **Team decision: Q35 is final, no Slack check.** | P2, L7 |
+| OD1 | Which account pays the **$10 purchase fee** when stock is bought with checking/savings money? | Q35 says the fee comes from whichever account funded the purchase. The spec text, ERD guide, wireframe, Q13, and the seed rows put the fee in the portfolio's cash. | **Decided: follow the seed.** Fee always on the investment account; funding account pays shares × price only; both must be affordable (D2). The earlier choice of Q35 was reversed because it contradicted seed tx 14. | P2, L7 |
 | OD2 | Can customers enter **past dates**? | Q6 allows past, current, or future dates. Q36 says stock purchases are present-forward only. Q54 says "present onward" in an IRA answer. | Past dates allowed for normal deposits, withdrawals, and transfers. **Today or later** for stock purchases and any IRA contribution (deposit or transfer into an IRA). Sales: not before the purchase date of any lot sold. | L3, L5, P2, P3 |
 | OD3 | Add the two missing enum members? | Verified in code: TransactionType has no `Bonus` and DisputeStatus has no `Accepted`. Both are required (spec; ERD guide lists Bonus and Accepted). `ApprovalStatus` on Account and Transaction already exists. | Yes. `TransactionType`: add `Bonus` after `Fee` (it becomes 4). `DisputeStatus`: add `Accepted = 1` (the free number between Submitted = 0 and Rejected = 2, so seeded rows keep their meaning). No migration is needed for adding enum members, but ask first. Owners: TransactionType → Lukas, DisputeStatus → Heidi. | P5, H5, L0 |
 
@@ -1071,7 +1078,7 @@ public const Decimal PURCHASE_FEE = 10m;
 public const Decimal SALE_FEE = 15m;
 public const Decimal BONUS_RATE = 0.10m;
 public Boolean IsBalanced { get; }      //D9: >= 2 Ordinary stocks, >= 1 Index Fund, >= 1 Mutual Fund (lots with shares left)
-public Decimal TotalFees { get; }       //active Fee transactions on the account + purchase fees posted elsewhere (OD1), each once
+public Decimal TotalFees { get; }       //active Fee transactions on the account + fees on the investment account (OD1), each once; also counts linked FeeTransactions
 public Decimal? GetStockValue(Dictionary<String, StockQuote> quotes)   //null if ANY needed price is missing (D8)
 
 //StockHolding (already exists)
@@ -1226,7 +1233,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
      TransactionType has `Bonus`; DisputeStatus has `Accepted`; StockHolding has PurchaseTransaction and
      FeeTransaction; StockSale exists; the seeded transfer pairs (tx 4/5, 8/9, 11/12) are linked through
      `LinkedTransactionID`; the seeded StockHoldings point at their seeded purchase and fee transactions.
-     OD2 and OD3 are already decided (§3.3). OD1 follows Q35 (final), so **do not stop here**;
+     OD2 and OD3 are already decided (§3.3). OD1 follows the seed (decided), so **do not stop here**;
      report the table and continue with steps 2-7.
   2. Write the model properties exactly as in §5.2 (rules live on models, not in helper classes).
   3. Add the Account and Transaction get-only properties and constants (§5.2).
@@ -1505,8 +1512,8 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
   - POST Transfer shows **ConfirmTransfer** (§4.11): from, to (masked), amount, fee, total deducted,
     date, both balances after. Confirm / Cancel. Cancel saves nothing.
   - POST ConfirmTransfer re-checks every rule, then (§4.13 database transaction):
-    outgoing Transfer on From (−amount, `Transfer to account [To number]`), incoming Transfer on To
-    (+amount, `Transfer from account [From number]`), linked to each other through `LinkedTransactionID`,
+    outgoing Transfer on From (−amount, `Transfer to [To number]`), incoming Transfer on To
+    (+amount, `Transfer from [From number]`), linked to each other through `LinkedTransactionID`,
     plus the IRA Fee transaction if any. Update both balances. Disable the Confirm button on submit (§4.15).
   - Success view with both accounts and new balances.
 - **Done when:**
@@ -1616,18 +1623,18 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
   - On submit, fetch the quote again and use **that** price for the check and the record. If it differs
     from the price that was displayed, show the form again with "The price changed to $X. Please review
     and submit again." (keeps D8/Q33 honest without trusting a hidden price field).
-  - Afford check including the fee (per OD1). Not enough → descriptive error, keep inputs, save nothing,
+  - Afford checks (OD1): the funding account must cover shares × price, and the investment account's cash must cover the $10 fee. Not enough → descriptive error, keep inputs, save nothing,
     `SendInsufficientFundsEmailAsync` (D2).
   - Show an order summary on the page before submitting: shares × price, $10 fee, total cost, balance after.
   - Save in one `SaveChangesAsync()` (§4.13): Withdraw transaction on the funding account
     (−shares × price, `Stock Purchase - Account [portfolio number]`), Fee transaction (−$10,
-    `Fee: [Stock Name]`, on the account chosen by OD1), new StockHolding (portfolio, stock, PurchaseTransaction,
+    `Fee: [TICKER]`, on the **investment account**, OD1), new StockHolding (portfolio, stock, PurchaseTransaction,
     FeeTransaction, shares, price, date). Update balances.
   - Buying a stock already owned → a new lot and a new fee (spec). Success → redirect to Portfolio/Details
     with a confirmation message; the new lot, value, and balanced status update.
 - **Done when:**
   - [ ] mb buys 1 share of a stock with her portfolio cash $0 → insufficient-funds error + email, nothing saved.
-  - [ ] cbaker buys 1 share of SPY from checking 2290000021 → checking drops by the price (+ $10, per OD1), a new lot appears, and his status changes to BALANCED (AAPL + GME ordinary, SPY index fund, FLCEX mutual fund).
+  - [ ] cbaker buys 1 share of SPY from checking 2290000021 while his stock cash is only $1.00 → insufficient-funds error (the $10 fee can't be covered), nothing saved. After he transfers $100 from checking to his investment account, the same purchase works: checking drops by the price, the investment cash drops by $10, a new lot appears, and his status changes to BALANCED (AAPL + GME ordinary, SPY index fund, FLCEX mutual fund).
   - [ ] IRA accounts never appear in the funding list; a pending investment account can't buy.
   - [ ] Price API down → clear message, no purchase.
 
@@ -1649,7 +1656,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
   - POST ConfirmSale re-checks everything, including cash + proceeds ≥ $15 (D7; if not → error +
     insufficient-funds email, nothing saved). Then in one save: Deposit on the portfolio (+proceeds,
     description with stock name, shares sold, each purchase price, current price, total gain/loss, D21),
-    Fee (−$15, `Fee for sale of [Stock Name]`), one StockSale row per lot drawn, **oldest lot first**,
+    Fee (−$15, `Fee for sale of [TICKER]`), one StockSale row per lot drawn, **oldest lot first**,
     `Balance += proceeds − 15`. Original lots are never edited (remaining shares are calculated).
   - Redirect to `Portfolio/Details` with a confirmation message; value and balanced status update.
 - **Done when:**
@@ -1955,13 +1962,13 @@ Use this as the final test script (§7.5) and to confirm nothing was missed. Eve
 | Transfers | Overdraft/insufficient funds → error, nothing recorded | L5, D2 |
 | Buy stock | Only after approved investment account; see name, ticker, type, price, fees; see funding accounts and balances | P2 |
 | Buy stock | Fund from one checking/savings or portfolio cash; never an IRA; whole shares; can't overspend | P2 |
-| Buy stock | $10 fee per purchase as separate Fee `Fee: [Stock Name]`; withdrawal `Stock Purchase - Account [number]`; date required | P2, OD1 |
+| Buy stock | $10 fee per purchase as separate Fee `Fee: [TICKER]` on the investment account; withdrawal `Stock Purchase - Account [number]`; date required | P2, OD1 |
 | Buy stock | Error message if not enough money; confirmation; return to portfolio showing the new stock, value, status | P2 |
 | Buy stock | Repeat purchases of the same stock are separate lots with separate fees | P2 |
 | Sell stock | Pick from a table (name, purchase price, current price, fee, shares held); sell 1-all whole shares | P3 |
 | Sell stock | Live price; details per stock (purchase-date price and change); sale date not before purchase | P3 |
 | Sell stock | Summary page (stock, shares sold, remaining, fees, net profit) with confirm/cancel; redirect to portfolio | P3 |
-| Sell stock | Deposit with full description; $15 fee `Fee for sale of [stock name]`; sold-out lots disappear; oldest lot first; value + status update | P3 |
+| Sell stock | Deposit with full description; $15 fee `Fee for sale of [TICKER]`; sold-out lots disappear; oldest lot first; value + status update | P3 |
 | Prices | Live/near-live price service; failure handled without crashing (Q23) | P0 |
 | Disputes | Dispute any own transaction from its detail page; comments + correct amount + delete request all required | L2, H3 |
 | Disputes | Status Submitted; confirmation; shown on detail page; customer can't edit; in-system message to admins | H3, H1 |
