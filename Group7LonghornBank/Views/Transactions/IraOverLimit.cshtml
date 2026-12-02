@@ -1,0 +1,45 @@
+@* --LUKAS-- *@
+@model DepositViewModel
+
+@{
+    ViewData["Title"] = "IRA Contribution Limit";
+    Decimal decRemaining = ViewBag.Remaining;
+    //built here because quotes inside an HTML attribute confuse Razor
+    String strRemaining = decRemaining.ToString("0.00");
+    String strButtonText = "Deposit " + decRemaining.ToString("C") + " instead";
+}
+
+<h2>IRA Contribution Limit</h2>
+<hr />
+
+<div class="alert alert-danger">
+    A deposit of @Model.Amount!.Value.ToString("C") would go over the $5,000 IRA contribution limit for
+    @ViewBag.AccountName.
+    @if (decRemaining > 0)
+    {
+        <span>You can still contribute @decRemaining.ToString("C").</span>
+    }
+    else
+    {
+        <span>You have no contribution room left.</span>
+    }
+</div>
+
+<p>What would you like to do?</p>
+
+@* choice 1: deposit only what is left; offered only when there is room. The form posts back to Deposit, which re-checks every rule *@
+@if (decRemaining > 0)
+{
+    <form asp-action="Deposit" method="post" class="mb-3">
+        <input type="hidden" asp-for="AccountID" />
+        <input type="hidden" name="Amount" value="@strRemaining" />
+        <input type="hidden" asp-for="TransactionDate" />
+        <input type="hidden" asp-for="Description" />
+        <input type="hidden" asp-for="Comments" />
+        <input type="submit" value="@strButtonText" class="btn btn-primary" />
+    </form>
+}
+
+@* choice 2: go back to the form and type a different amount; choice 3: cancel and save nothing *@
+<a asp-action="Deposit" asp-route-accountId="@Model.AccountID" class="btn btn-secondary">Edit the amount</a>
+<a asp-action="AccountDetail" asp-route-id="@Model.AccountID" class="btn btn-outline-secondary">Cancel</a>

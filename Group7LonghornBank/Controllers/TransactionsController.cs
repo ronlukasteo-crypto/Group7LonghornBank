@@ -5,6 +5,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 using Group7LonghornBank.DAL;
@@ -141,6 +142,172 @@ namespace Group7LonghornBank.Controllers
             ViewBag.ShowDisputeButton = bolShowDisputeButton;
 
             return View(transaction);
+        }
+
+        //--LUKAS--
+        // GET: Transactions/Deposit
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Deposit(int? accountId)
+        {
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make deposits. Please contact the bank." });
+            }
+
+            //spec: a customer with no banking product must apply for one first
+            if (await HasAnyAccountAsync(User.Identity!.Name!) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
+            DepositViewModel dvm = new DepositViewModel();
+
+            //Spec: the date defaults to today
+            dvm.TransactionDate = DateTime.Today;
+
+            //preselect the account if the customer came from a link on an account page
+            if (accountId != null)
+            {
+                dvm.AccountID = accountId.Value;
+            }
+
+            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            return View(dvm);
+        }
+
+        //--LUKAS--
+        // POST: Transactions/Deposit
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Deposit(DepositViewModel dvm)
+        {
+            //data annotation problems (missing amount, bad date, etc.)
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(dvm);
+            }
+
+            Decimal decAmount = dvm.Amount!.Value;
+
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make deposits. Please contact the bank." });
+            }
+
+            //the account must exist and belong to this customer (the posted ID could have been changed)
+            Account? account = await _context.Accounts
+                                    .Include(a => a.Transactions)
+                                    .FirstOrDefaultAsync(a => a.AccountID == dvm.AccountID && a.User.UserName == User.Identity!.Name);
+            if (account == null)
+            {
+                return View("Error", new String[] { "That account was not found or does not belong to you." });
+            }
+
+            //D10 + D11: inactive accounts, and investment accounts not yet approved, can't receive deposits
+            if (account.CanUse == false)
+            {
+                ViewBag.ErrorMessage = "This account is not available for deposits (it is inactive or still awaiting approval).";
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(dvm);
+            }
+
+            //Spec: deposits cannot be negative or zero
+            if (decAmount <= 0)
+            {
+                ViewBag.ErrorMessage = "Deposits must be greater than $0.00.";
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(dvm);
+            }
+
+            //money has cents only; a third decimal place would be rounded away silently
+            if (Math.Round(decAmount, 2) != decAmount)
+            {
+                ViewBag.ErrorMessage = "Please enter an amount with at most two decimal places.";
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(dvm);
+            }
+
+            //IRA rules (D4, D5, OD2)
+            if (account.AccountType == AccountType.IRA)
+            {
+                //D4: only customers age 70 or younger can contribute
+                if (user.CanContributeToIra == false)
+                {
+                    ViewBag.ErrorMessage = "Customers older than " + AppUser.IRA_MAX_CONTRIBUTION_AGE + " cannot contribute to an IRA.";
+                    ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                    return View(dvm);
+                }
+
+                //OD2: an IRA contribution must be dated today or later
+                if (dvm.TransactionDate.Date < DateTime.Today)
+                {
+                    ViewBag.ErrorMessage = "IRA contributions must be dated today or later.";
+                    ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                    return View(dvm);
+                }
+
+                //D5: the $5,000 limit counts Approved and Pending contributions
+                if (decAmount > account.RemainingIraContribution)
+                {
+                    //show the three choices: use the remaining amount, edit the amount, or cancel (nothing is saved yet)
+                    ViewBag.Remaining = account.RemainingIraContribution;
+                    ViewBag.AccountName = account.AccountName;
+                    return View("IraOverLimit", dvm);
+                }
+            }
+
+            //every rule passed, so build the transaction (nothing is saved until the single SaveChangesAsync below)
+            Transaction deposit = new Transaction();
+            deposit.Account = account;
+            deposit.Amount = decAmount;
+            deposit.TransactionDate = dvm.TransactionDate;
+            deposit.TransactionType = TransactionType.Deposit;
+            deposit.Description = dvm.Description;
+            deposit.Comments = dvm.Comments;
+            deposit.IsActive = true;
+
+            String strMessage;
+
+            //Spec + D1: deposits of $5,000 or more wait for admin approval and don't change the balance yet
+            if (decAmount >= Account.LARGE_DEPOSIT_LIMIT)
+            {
+                deposit.ApprovalStatus = ApprovalStatus.Pending;
+                strMessage = "Your deposit is pending admin approval and is not yet included in your available balance.";
+            }
+            else
+            {
+                deposit.ApprovalStatus = ApprovalStatus.Approved;
+                account.Balance += decAmount;
+                strMessage = "Your deposit of " + decAmount.ToString("C") + " was added to " + account.MaskedNumber + ".";
+            }
+
+            _context.Transactions.Add(deposit);
+            await _context.SaveChangesAsync();
+
+            return View("Success", new String[] { strMessage, "Available balance: " + account.Balance.ToString("C") });
+        }
+
+        //--LUKAS--
+        //builds the account dropdown: the customer's usable accounts as name | masked number | balance (spec: Transfers)
+        private async Task<SelectList> GetCustomerAccountsSelectList(String strUserName)
+        {
+            //D11: only active accounts can move money
+            List<Account> accountList = await _context.Accounts
+                                            .Where(a => a.User.UserName == strUserName && a.IsActive == true)
+                                            .OrderBy(a => a.AccountNumber)
+                                            .ToListAsync();
+
+            //D10: investment accounts only after approval (CanUse covers both rules)
+            accountList = accountList.Where(a => a.CanUse).ToList();
+
+            //AccountID is the value; DropdownText is a calculated property on Account
+            return new SelectList(accountList, "AccountID", "DropdownText");
         }
 
         //--LUKAS--
