@@ -1,0 +1,61 @@
+@{
+    ViewData["Title"] = "Admin Dashboard";
+}
+
+<h1>Admin Dashboard</h1>
+
+<div class="row">
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Pending Large Deposits</h2>
+                <p class="fs-3">@ViewBag.PendingDepositCount</p>
+                <a asp-controller="Admin" asp-action="PendingDeposits">
+                    Review deposits
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Submitted Disputes</h2>
+                <p class="fs-3">@ViewBag.SubmittedDisputeCount</p>
+                <a asp-controller="Disputes" asp-action="Index">
+                    Review disputes
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Pending Investment Applications</h2>
+                <p class="fs-3">@ViewBag.PendingInvestmentCount</p>
+                <a asp-controller="Portfolio" asp-action="PendingApplications">
+                    Review applications
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form asp-controller="Portfolio"
+      asp-action="ProcessInvestmentAccounts"
+      method="post"
+      class="mb-4"
+      onsubmit="return confirm('Process investment accounts now?');">
+    <button type="submit" class="btn btn-primary">
+        Process Investment Accounts
+    </button>
+</form>
+
+<h2 class="h5">Quick Links</h2>
+<ul>
+    <li><a asp-controller="Customers" asp-action="Index">Customers</a></li>
+    <li><a asp-controller="Employees" asp-action="Index">Employees</a></li>
+    <li><a asp-controller="BankAccounts" asp-action="Manage">Accounts</a></li>
+    <li><a asp-controller="Stocks" asp-action="Index">Securities</a></li>
+</ul>
