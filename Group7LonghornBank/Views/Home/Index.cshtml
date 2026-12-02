@@ -1,1 +1,66 @@
-﻿<a asp-action="Index" asp-controller="Seed" class="btn btn-info">Seed Home Page</a>
+﻿@* --SADIEN-- *@
+@* Name: Sadien Hirzallah *@
+@* Date: 12/02/2026 *@
+@* Description: Welcome page for visitors who are not logged in. Advertises the four products and links to Register and Log In (Longhorn Bank, Team 7) *@
+@* Signed-in users never see this page: HomeController.Index redirects them to their role's home (CLAUDE.md 5.1) *@
+
+@{
+    ViewData["Title"] = "Welcome";
+}
+
+@* --SADIEN-- *@
+@* Intro banner with the two main calls to action: new customers apply (Register), existing customers log in *@
+<div class="p-4 p-md-5 mt-4 mb-4 bg-light rounded-3 text-center">
+    <h1 class="display-5">Welcome to Longhorn Bank &amp; Trust</h1>
+    <p class="lead">Checking, savings, retirement, and investing, all in one place.</p>
+    <a asp-controller="Account" asp-action="Register" class="btn btn-primary btn-lg m-1">Open an Account</a>
+    <a asp-controller="Account" asp-action="Login" class="btn btn-outline-primary btn-lg m-1">Log In</a>
+</div>
+
+@* --SADIEN-- *@
+@* Product cards. Responsive grid: 1 per row on phones, 2 on tablets, 4 on desktops (HW3 mobile checklist) *@
+<h2 class="mb-3">Our Products</h2>
+<div class="row">
+    <div class="col-12 col-md-6 col-lg-3 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Checking Account</h5>
+                <p class="card-text">An everyday account for deposits, withdrawals, and transfers. Keep track of every transaction online.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Savings Account</h5>
+                <p class="card-text">A safe place to set money aside. Move money between your savings and other Longhorn accounts at any time.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Individual Retirement Account (IRA)</h5>
+                <p class="card-text">Save for retirement with contributions of up to $5,000 per year. One IRA per customer.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Investment Account</h5>
+                <p class="card-text">Buy and sell stocks, index funds, ETFs, and mutual funds, and track your portfolio's value online.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* --SADIEN-- *@
+@* Second call to action at the bottom so new customers don't have to scroll back up *@
+<div class="text-center mb-5">
+    <p>New to Longhorn Bank? Create your profile, then apply for any of the accounts above.</p>
+    <a asp-controller="Account" asp-action="Register" class="btn btn-primary">Open an Account</a>
+</div>
