@@ -25,5 +25,5 @@ ID,User,Type,Description,Account,Amount,Date,DisputeStatus,TransactionComments
 24,mb@aool.com,Fee,Fee: SPY,2290000009,-10.00,2026-03-07,,
 25,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-15.00,2026-03-08,,
 26,mb@aool.com,Fee,Fee: FLCEX,2290000009,-10.00,2026-03-08,,
-27,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-150.00,,,
-28,mb@aool.com,Fee,Fee: AAPL,2290000009,-10.00,,,
+27,mb@aool.com,Withdraw,Stock Purchase - Account 2290000009,2290000009,-150.00,2026-03-08,,
+28,mb@aool.com,Fee,Fee: AAPL,2290000009,-10.00,2026-03-08,,
