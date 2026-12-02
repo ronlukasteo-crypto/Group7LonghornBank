@@ -106,7 +106,7 @@ the conflict in one or two sentences, give a recommendation, and wait. Don't gue
 |---|---|---|
 | Balance is **stored** | The seeded `Balance` on each account is its current balance. Seeded transactions are history that is already counted (they do not add up to the balance). | Every approved money movement updates `Account.Balance` in the same `SaveChangesAsync()` as its Transaction. Pending deposits do NOT change Balance until an admin approves them. **If `Account.cs` has no stored balance property, stop and tell the user before doing any money task.** |
 | Investment account balance | For investment (`Stock`) accounts, `Balance` is the **cash-value portion**. | Stock value = remaining shares × current price. Total portfolio value = Balance + stock value. |
-| Seed amount signs are inconsistent | Seeded transfers are signed (-1200 out, +1200 in). Seeded Withdraw and Fee rows are sometimes positive, sometimes negative. | Never decide direction from the sign alone. Use `BankRules.IsMoneyOut()` and `BankRules.GetSignedAmount()` (§5.2). New transactions store **signed amounts from that account's point of view** (negative = money leaves the account). |
+| Seed amount signs are inconsistent | Seeded transfers are signed (-1200 out, +1200 in). Seeded Withdraw and Fee rows are sometimes positive, sometimes negative. | Never decide direction from the sign alone. Use `Transaction.IsMoneyOut` and `Transaction.SignedAmount` (calculated properties on the model). |
 | Enum members came from the seed (verified in `Models/`) | AccountType {Checking, Savings, IRA, **Stock**}, TransactionType {Deposit, **Withdraw**, Transfer, Fee}, DisputeStatus written with explicit numbers: Submitted = 0, Rejected = 2, Adjusted = 3 (**1 is unused, reserved for Accepted**). ApprovalStatus {Pending, Approved, Rejected}. | The spec/ERD guide also need TransactionType **Bonus** and DisputeStatus **Accepted**. See OD3. Never rename existing enum members (seeding uses them). Use `[Display(Name = "Withdrawal")]` if you want a friendlier label. |
 | Models already verified | `Account.ApprovalStatus` is **nullable** (null = no approval needed; seed sets Approved only on Stock accounts). `Transaction.ApprovalStatus` is Approved for all 28 seed rows. `IsActive`, `LinkedTransactionID`, `Birthday` (nullable), `StockHolding.PurchaseTransaction/FeeTransaction`, and `StockHolding.SharesRemaining` (calculated; needs `StockSales` included) all exist. The seed links transfer pairs 4/5, 8/9, 11/12 in both directions. `Transaction.TransactionDate` is `DateTime?`. | Don't re-audit these; just use them. New non-investment accounts get `ApprovalStatus = null`, matching the seed. |
 | Roles | Exactly `Customer`, `Employee`, `Admin`. Capitalization matters because role checks compare text. | Admins have every employee ability, so employee pages use `[Authorize(Roles = "Employee,Admin")]`. |
@@ -214,7 +214,17 @@ literally and never invent a namespace.
 - `Models/ViewModels/` - view models. **Namespace is `[ProjectName].Models`** (HW4 rule) so views find them.
 - `DAL/AppDbContext.cs` - the only DbContext. No DbSet for view models or AppUser.
 - `Services/` - classes that call outside systems (Gemini, email, stock prices), registered in `Program.cs` (HW6 pattern).
-- `Utilities/` - small `static` helper classes with business-rule methods (like the template's helper classes). Namespace `[ProjectName].Utilities`.
+- `Utilities/` - `UserRules.cs` (rules about an AppUser: age, IRA eligibility, profile status), the template's `AddUser.cs`, and Preston's already-built `PortfolioRules.cs`. **Do not add new helper classes here** (see "Where business rules live" below).
+
+**Where business rules live (team convention; follow it for all new code).**
+
+| Kind of rule | Where it goes | Example |
+|---|---|---|
+| Looks at one Account or Transaction (formatting, signs, limits, "can this be used") | A **calculated (get-only) property or small method on the model**, like `RegistrationSubtotal` from class. No migration. Constants (ALL_CAPS `const`) go on the model too. | `Account.MaskedNumber`, `Account.CanUse`, `Account.WouldOverdraw(decTotalOut)`, `Account.IraContributions`, `Account.RemainingIraContribution` (needs `.Include(a => a.Transactions)`), `Transaction.IsMoneyOut`, `Transaction.SignedAmount` |
+| Looks at one AppUser | `Utilities/UserRules.cs` (the only helper class kept) | `UserRules.GetAge`, `UserRules.CanContributeToIra`, `UserRules.IsQualifiedDistribution`, `UserRules.IsProfileActive` |
+| Needs the database or an email service | A **private method in the controller that uses it** (an `Async` method taking what it needs) | `GetNextAccountNumberAsync`, `HasAnyAccountAsync` (BankAccountsController); `SendInsufficientFundsEmailAsync` (TransactionsController) |
+
+Adding a get-only property or constant to a model needs no migration, so the rule's owner may do it under their author marker even though the model belongs to someone else (§6). Anything stored or mapped still needs approval. Preston's `Utilities/PortfolioRules.cs` was written before this convention and stays as is; new portfolio logic goes in `PortfolioController` private methods.
 - `Views/Shared/` - `_Layout.cshtml`, `Error.cshtml`, `Success.cshtml`.
 
 ### 4.3 Header comment and comments (HW2 programming standards)
@@ -232,7 +242,7 @@ every business rule to its source so the team can defend it:
 
 ```csharp
 //Spec + Q&A #3: deposits of $5,000 or more must wait for admin approval
-if (decAmount >= BankRules.LARGE_DEPOSIT_LIMIT)
+if (decAmount >= Account.LARGE_DEPOSIT_LIMIT)
 ```
 
 Use white space between logical blocks and consistent indentation.
@@ -772,7 +782,7 @@ In the view (Search slides):
                     <td><a asp-action="Details" asp-route-id="@item.TransactionID">@item.TransactionID - View</a></td>
                     <td>@Html.DisplayFor(modelItem => item.TransactionType)</td>
                     <td>@Html.DisplayFor(modelItem => item.Description)</td>
-                    <td>@BankRules.GetSignedAmount(item).ToString("C")</td>
+                    <td>@item.SignedAmount.ToString("C")</td>
                     <td>@Html.DisplayFor(modelItem => item.TransactionDate)</td>
                 </tr>
             }
@@ -781,7 +791,7 @@ In the view (Search slides):
 </div>
 ```
 
-(Views that call a helper need `@using [ProjectName].Utilities` at the top, or one line in `_ViewImports.cshtml` added by Sadien.)
+(Calculated model properties need no `using`. Views that call `UserRules` already have it from `_ViewImports.cshtml`.)
 
 **Details** (scaffolded Details view with `<dl>`; "one" side of a relationship with Object.Property notation):
 
@@ -995,74 +1005,56 @@ The owner writes these first (§7.0). Everyone else calls them and never re-impl
 Property names (`IsActive`, `ApprovalStatus`, `Birthday`, `TransactionType`, ...) must be adjusted to
 match the real models.
 
-**`Utilities/BankRules.cs` (Sadien, S0)**
+**Rules on models (calculated, get-only; no migration)**
 
 ```csharp
-public static class BankRules
-{
-    public const Decimal LARGE_DEPOSIT_LIMIT = 5000m;   //D1: >= this needs admin approval
+//Account (Sadien S0 / Lukas L0 markers)
+public const Decimal LARGE_DEPOSIT_LIMIT = 5000m;      //D1: >= this needs admin approval
+public const Int64 FIRST_ACCOUNT_NUMBER = 2290000001;
+public const Decimal IRA_CONTRIBUTION_LIMIT = 5000m;
+public const Decimal IRA_UNQUALIFIED_MAX = 3000m;
+public const Decimal IRA_UNQUALIFIED_FEE = 30m;
+public const String IRA_FEE_DESCRIPTION = "Fee: Unqualified IRA distribution";
 
-    //"XXXXXX0003": customer pages show only the last 4 digits (D17)
-    public static String MaskAccountNumber(Int64 lngAccountNumber)
+public String MaskedNumber { get; }                    //"XXXXXX0003" (D17)
+public String DropdownText { get; }                    //AccountName | XXXXXX0003 | $1,234.56
+public String StatusText { get; }                      //"Active" / "Inactive"
+public Boolean CanUse { get; }                         //active AND (not investment OR Approved)
+public String DefaultName { get; }                     //"Longhorn Checking" ... (D25)
+public Boolean WouldOverdraw(Decimal decTotalOut)      //Balance - decTotalOut < 0 (D2)
+public Decimal IraContributions { get; }               //D5: deposits + transfers INTO it, Approved/Pending, active; Include(Transactions) first
+public Decimal RemainingIraContribution { get; }       //limit minus contributions, never below 0
 
-    //whole years old as of DateTime.Today
-    public static Int32 GetAge(DateTime datBirthday)
-
-    //true if this transaction takes money OUT of its account:
-    //Withdraw and Fee always; Transfer when Amount < 0; Deposit and Bonus never (works with the seed's mixed signs)
-    public static Boolean IsMoneyOut(Transaction transaction)
-
-    //amount from the account's point of view: negative = out, positive = in
-    public static Decimal GetSignedAmount(Transaction transaction)
-
-    //highest existing AccountNumber + 1, or 2290000001 if there are no accounts
-    public static async Task<Int64> GetNextAccountNumberAsync(AppDbContext context)
-
-    //true if the customer has at least one account in any status ("must apply first" gate)
-    public static async Task<Boolean> HasAnyAccountAsync(AppDbContext context, String strUserName)
-
-    //false if an employee disabled this customer's profile (D12: view-only)
-    public static Boolean IsProfileActive(AppUser user)
-
-    //true if money may move in/out: account is active AND (not an investment account OR it is Approved)
-    public static Boolean CanUseAccount(Account account)
-
-    //"Longhorn Checking", "Longhorn Savings", "Longhorn IRA", "Longhorn Investment" (D25)
-    public static String GetDefaultAccountName(AccountType type)
-}
+//Transaction (Lukas)
+public Boolean IsMoneyOut { get; }    //Withdraw/Fee always; Transfer when Amount < 0; Deposit/Bonus never
+public Decimal SignedAmount { get; }  //negative = out, positive = in (works with the seed's mixed signs)
 ```
 
-Plus get-only properties on `Account` (Sadien, S0): `MaskedNumber` (`XXXXXX` + last 4),
-`DropdownText` (`AccountName | XXXXXX0003 | $1,234.56`), `StatusText` (`Active` / `Inactive`).
-
-**`Utilities/TransactionRules.cs` (Lukas, L0)**
+**`Utilities/UserRules.cs` (the one kept helper class; static methods that take an AppUser)**
 
 ```csharp
-public static class TransactionRules
-{
-    public const Decimal IRA_CONTRIBUTION_LIMIT = 5000m;
-    public const Int32 IRA_MAX_CONTRIBUTION_AGE = 70;     //D4: 70 can still contribute
-    public const Int32 IRA_QUALIFIED_AGE = 65;            //D4: 65 is qualified
-    public const Decimal IRA_UNQUALIFIED_MAX = 3000m;
-    public const Decimal IRA_UNQUALIFIED_FEE = 30m;
-    public const String IRA_FEE_DESCRIPTION = "Fee: Unqualified IRA distribution";
-
-    //D5: deposits (incl. initial) + transfers INTO this IRA, Approved and Pending, active only
-    public static async Task<Decimal> GetIraContributionsAsync(AppDbContext context, Int32 intAccountID)
-
-    //IRA_CONTRIBUTION_LIMIT minus contributions, never below 0
-    public static async Task<Decimal> GetRemainingIraContributionAsync(AppDbContext context, Int32 intAccountID)
-
-    public static Boolean CanContributeToIra(AppUser user)        //age <= 70
-    public static Boolean IsQualifiedDistribution(AppUser user)   //age >= 65
-
-    //true if taking decTotalOut (amount + fees) would push the balance below $0 (D2)
-    public static Boolean WouldOverdraw(Account account, Decimal decTotalOut)
-
-    //D2/D15: emails the customer that a transaction was rejected for insufficient funds
-    public static async Task SendInsufficientFundsEmailAsync(IEmailService emailService, AppUser user, Account account, Decimal decAttempted, String strWhatHappened)
-}
+public const Int32 IRA_MAX_CONTRIBUTION_AGE = 70;      //D4: 70 can still contribute
+public const Int32 IRA_QUALIFIED_AGE = 65;             //D4: 65 is qualified
+public static Int32 GetAge(DateTime datBirthday)
+public static Boolean IsProfileActive(AppUser user)    //false = disabled profile, view-only (D12)
+public static Boolean CanContributeToIra(AppUser user)        //age <= 70
+public static Boolean IsQualifiedDistribution(AppUser user)   //age >= 65
 ```
+
+**Private controller methods (write them in the controller that needs them)**
+
+```csharp
+//BankAccountsController (Sadien): highest existing AccountNumber + 1, or Account.FIRST_ACCOUNT_NUMBER if none
+private async Task<Int64> GetNextAccountNumberAsync()
+
+//BankAccountsController / AccountController (Sadien): true if the customer has an account in any status
+private async Task<Boolean> HasAnyAccountAsync(String strUserName)
+
+//TransactionsController (Lukas): D2/D15 emails the customer that a transaction was rejected for insufficient funds
+private async Task SendInsufficientFundsEmailAsync(AppUser user, Account account, Decimal decAttempted, String strWhatHappened)
+```
+
+If two controllers need the same database rule, put the logic on a model property instead (as with the IRA contribution rule) rather than copying the method.
 
 **`Utilities/PortfolioRules.cs` (Preston, P0)**
 
@@ -1165,8 +1157,8 @@ If you need a change in someone else's file, write down exactly what you need an
 
 | Owner | Owns (create and edit) |
 |---|---|
-| **Sadien** | `Controllers/HomeController.cs`, `Controllers/AccountController.cs`, `Controllers/BankAccountsController.cs` · `Views/Home/*`, `Views/Account/*`, `Views/BankAccounts/*` · `Views/Shared/_Layout.cshtml`, `Views/Shared/Error.cshtml`, `Views/Shared/Success.cshtml`, `Views/_ViewImports.cshtml`, `wwwroot/css/site.css` · `Utilities/BankRules.cs` · `Models/AppUser.cs`, `Models/Account.cs` (+ its enums) · view models: `RegisterViewModel`, `LoginViewModel`, `EditProfileViewModel`, `ChangePasswordViewModel`, `ApplyViewModel`, `RenameAccountViewModel` · `DAL/AppDbContext.cs` (only if the team agrees a DbSet is needed) |
-| **Lukas** | `Controllers/TransactionsController.cs` · `Views/Transactions/*` · `Utilities/TransactionRules.cs` · `Models/Transaction.cs` (+ TransactionType, ApprovalStatus enums) · view models: `AccountDetailViewModel`, `TransactionSearchViewModel`, `DepositViewModel`, `WithdrawViewModel`, `TransferViewModel`, `AssistantViewModel` |
+| **Sadien** | `Controllers/HomeController.cs`, `Controllers/AccountController.cs`, `Controllers/BankAccountsController.cs` · `Views/Home/*`, `Views/Account/*`, `Views/BankAccounts/*` · `Views/Shared/_Layout.cshtml`, `Views/Shared/Error.cshtml`, `Views/Shared/Success.cshtml`, `Views/_ViewImports.cshtml`, `wwwroot/css/site.css` · `Utilities/UserRules.cs` · `Models/AppUser.cs`, `Models/Account.cs` (+ its enums) · view models: `RegisterViewModel`, `LoginViewModel`, `EditProfileViewModel`, `ChangePasswordViewModel`, `ApplyViewModel`, `RenameAccountViewModel` · `DAL/AppDbContext.cs` (only if the team agrees a DbSet is needed) |
+| **Lukas** | `Controllers/TransactionsController.cs` · `Views/Transactions/*` · `Models/Transaction.cs` (+ TransactionType, ApprovalStatus enums) · view models: `AccountDetailViewModel`, `TransactionSearchViewModel`, `DepositViewModel`, `WithdrawViewModel`, `TransferViewModel`, `AssistantViewModel` |
 | **Preston** | `Controllers/PortfolioController.cs`, `Controllers/StocksController.cs`, `Controllers/StockTypesController.cs` · `Views/Portfolio/*`, `Views/Stocks/*`, `Views/StockTypes/*` · `Utilities/PortfolioRules.cs` · `Services/IStockPriceService.cs`, `Services/StockPriceService.cs`, `Services/StockQuote.cs` · `Models/Stock.cs`, `Models/StockType.cs`, `Models/StockHolding.cs`, `Models/StockSale.cs` · view models: `PortfolioDetailViewModel`, `BuyStockViewModel`, `SellStockViewModel`, `ChatViewModel` |
 | **Heidi** | `Controllers/DisputesController.cs`, `Controllers/AdminController.cs`, `Controllers/EmployeesController.cs`, `Controllers/CustomersController.cs` · `Views/Disputes/*`, `Views/Admin/*`, `Views/Employees/*`, `Views/Customers/*` · `Services/IGeminiService.cs`, `Services/GeminiService.cs`, `Services/IEmailService.cs`, `Services/EmailService.cs` · `Models/Dispute.cs` (+ DisputeStatus enum) · view models: `DisputeCreateViewModel`, `DisputeResolveViewModel`, `CustomerEditViewModel`, `EmployeeCreateViewModel`, `EmployeeEditViewModel`, `ResetPasswordViewModel` |
 | **Frozen (nobody)** | `Seeding/*`, `Controllers/SeedController.cs`, `Views/Seed/*`, existing `Migrations/*`, `RoleAdminController` |
@@ -1210,7 +1202,7 @@ a normal page ≈ 2, a page with heavy rules ≈ 3):
 
 | When | Sadien | Lukas | Preston | Heidi |
 |---|---|---|---|---|
-| **Tue Dec 1 (foundation first)** | **S0** quick check → S0 helpers + navbar (merge tonight) | **L0** TransactionRules (merge tonight), then L1 | **P0** price service + PortfolioRules (merge tonight), then P6 | **H0** Gemini + Email services (merge tonight), then H1 |
+| **Tue Dec 1 (foundation first)** | **S0** quick check → S0 helpers + navbar (merge tonight) | **L0** IRA rules on models (merge tonight), then L1 | **P0** price service + PortfolioRules (merge tonight), then P6 | **H0** Gemini + Email services (merge tonight), then H1 |
 | Wed-Thu | S1, S2, S3 | L1, L2, L3 | P1, P2 | H2, H3, H4 |
 | Thu-Fri | S4, S5, S6, S7 | L4, L5, L6 | P3, P4, P5 | H5, H6, H7 |
 | Fri | Core feature freeze. Everyone tests other members' pages using §8 | | | |
@@ -1218,7 +1210,7 @@ a normal page ≈ 2, a page with heavy rules ≈ 3):
 | Sun-Mon | **S8 + §7.5** with the whole team: deploy, re-seed, final run-through, submit before noon | | | |
 
 Cross-member dependencies (the caller codes against §5 names and waits for the owner's merge):
-S4 needs L0 (IRA helpers) and H0 (email). L1-L5 need S0 (BankRules, Account properties). L3-L5 need H0.
+S4 needs L0 (Account IRA properties, UserRules) and H0 (email). L1-L5 need S0 (Account and Transaction properties). L3-L5 need H0.
 P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 links to P2. H6 links to L1 and P1.
 
 ---
@@ -1227,7 +1219,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 
 #### S0 - Model audit + shared foundation (do this first; everyone depends on it)
 - **Prompt:** "I am Sadien. Do S0."
-- **Files:** `Utilities/BankRules.cs` (new) · `Models/Account.cs` (get-only properties only) ·
+- **Files:** `Utilities/UserRules.cs` (new) · `Models/Account.cs` and `Models/Transaction.cs` (get-only properties and constants only) ·
   `Views/Shared/_Layout.cshtml` · `Views/Shared/Success.cshtml` (new) · `Views/_ViewImports.cshtml` ·
   `Controllers/HomeController.cs` (redirect logic)
 - **Build:**
@@ -1240,19 +1232,19 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
      `LinkedTransactionID`; the seeded StockHoldings point at their seeded purchase and fee transactions.
      OD2 and OD3 are already decided (§3.3). OD1 follows Q35 (final), so **do not stop here**;
      report the table and continue with steps 2-7.
-  2. Write `BankRules.cs` exactly as in §5.2.
-  3. Add `MaskedNumber`, `DropdownText`, and `StatusText` get-only properties to Account (§5.2).
+  2. Write `UserRules.cs` and the model properties exactly as in §5.2 (rules live on models, not in helper classes).
+  3. Add the Account and Transaction get-only properties and constants (§5.2).
   4. Create `Success.cshtml` (`@model String[]`, green `alert alert-success`, loop over the messages,
      a "Home" button to `Home/Index`). Copy the structure of the template's `Error.cshtml`.
   5. `_Layout.cshtml`: collapsing Bootstrap navbar (`navbar-expand-lg` + toggler), the viewport meta tag,
      `container` body, every link in §5.3 shown with `User.IsInRole(...)` / signed-in checks, Log In /
      Log Out from the template. Links to pages that don't exist yet are expected.
-  6. Add `@using [ProjectName].Utilities` to `_ViewImports.cshtml` so views can call helpers.
+  6. Keep `@using [ProjectName].Utilities` in `_ViewImports.cshtml` so views can call `UserRules`.
   7. `Home/Index`: anonymous users see the welcome view (content in S1). Signed-in users are redirected
      to their role home (§5.1).
 - **Done when:**
   - [ ] Audit table delivered (OD1-OD3 answers are already recorded in §3.3).
-  - [ ] `dotnet build` passes; BankRules methods behave as described (spot-check MaskAccountNumber, GetAge, IsMoneyOut on a seeded Withdraw and a seeded transfer).
+  - [ ] `dotnet build` passes; the model properties and UserRules behave as described (spot-check `MaskedNumber`, `UserRules.GetAge`, `IsMoneyOut` on a seeded Withdraw and a seeded transfer).
   - [ ] Navbar shows the right links for anonymous, `cbaker@freezing.co.uk`, `t.jacobs@longhornbank.neet`, `a.taylor@longhornbank.neet`.
   - [ ] Narrow browser window (F12 device mode) → navbar collapses into a hamburger; nothing overflows sideways.
 
@@ -1322,7 +1314,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
   - Initial deposit: required and > $0 for checking, savings, IRA; optional (≥ $0) for investment (D26).
   - IRA: customer must be ≤ 70 to contribute (D4). The initial deposit counts toward the $5,000 limit (D5),
     so over $5,000 → `IraOverLimit` page with the three D5 choices (set it to $5,000 / edit / cancel).
-  - Create the Account: `AccountNumber = await BankRules.GetNextAccountNumberAsync(_context)`, default name
+  - Create the Account: `AccountNumber = await GetNextAccountNumberAsync()` (private method in this controller, §5.2), default name
     (D25), `Balance = 0`, `IsActive = true`, `ApprovalStatus = null` for checking/savings/IRA (matches the seed) and
   **Pending** for investment (D10), User = current user.
   - If the initial deposit > 0, create a Deposit transaction (description `Initial deposit`, date today,
@@ -1389,14 +1381,15 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 
 ### Lukas: Money Movement & Transaction History
 
-#### L0 - TransactionRules helper (do this first; Sadien's S4 needs it)
+#### L0 - IRA and overdraft rules (do this first; Sadien's S4 needs it)
 - **Prompt:** "I am Lukas. Do L0."
-- **STATUS: mostly done.** `Utilities/TransactionRules.cs` exists with every §5.2 member **except**
-  `SendInsufficientFundsEmailAsync`. That method and the `Bonus` enum member moved to **L1** (see L1,
-  "Carried over from L0"). Do not redo the finished methods.
-- **Files:** `Utilities/TransactionRules.cs` (done, minus the email method)
+- **STATUS: done.** The IRA and overdraft rules now live on the models (`Account.IraContributions`,
+  `Account.RemainingIraContribution`, `Account.WouldOverdraw`, IRA constants) and in
+  `Utilities/UserRules.cs` (`CanContributeToIra`, `IsQualifiedDistribution`), per the §4.2 convention.
+  The email method and the `Bonus` enum member are in **L1** ("Carried over from L0"). Do not redo the finished work.
+- **Files:** `Models/Account.cs`, `Models/Transaction.cs`, `Utilities/UserRules.cs` (all done)
 - **Done when:**
-  - [x] Build passes; constants, `GetIraContributionsAsync`, `GetRemainingIraContributionAsync`, `CanContributeToIra`, `IsQualifiedDistribution`, `WouldOverdraw` are written.
+  - [x] Build passes; the members above exist.
   - [ ] cbaker's IRA (2290000023) shows $1,500 contributed and $3,500 remaining (checked in L1 or L3 with a temporary test; remove it after).
 
 #### L1 - Account detail page + transaction search and sort
@@ -1404,12 +1397,11 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 - **Files:** `TransactionsController` (AccountDetail, DetailedSearch, DisplaySearchResults),
   `Views/Transactions/AccountDetail.cshtml`, `Views/Transactions/DetailedSearch.cshtml`,
   `AccountDetailViewModel` (Account + List<Transaction>), `TransactionSearchViewModel` (§4.6)
-- **Depends on:** S0; **H0 (`IEmailService`) for the carried-over email method**
+- **Depends on:** S0; H0 (`IEmailService`, merged)
 - **Carried over from L0 (do these first, before the L1 pages):**
-  1. Add `SendInsufficientFundsEmailAsync(IEmailService emailService, AppUser user, Account account, Decimal decAttempted, String strWhatHappened)`
-     to `Utilities/TransactionRules.cs` exactly as in §5.2 (D2/D15). It writes a plain message: what was
-     attempted, the account (masked with `BankRules.MaskAccountNumber`), the amount, and that nothing was
-     charged. If H0 isn't merged yet (no `Services/IEmailService.cs`), stop and tell the user Heidi owns it.
+  1. Add a **private** `SendInsufficientFundsEmailAsync(AppUser user, Account account, Decimal decAttempted, String strWhatHappened)`
+     to `TransactionsController`, using the injected `IEmailService` (H0 is merged) (D2/D15). It writes a plain
+     message: what was attempted, the account (`account.MaskedNumber`), the amount, and that nothing was charged.
   2. Add `Bonus` to `Models/TransactionType.cs` after `Fee` (OD3; ask first; no migration). P5 needs it.
   3. Verify cbaker's IRA 2290000023: $1,500 contributed, $3,500 remaining, with a temporary test; remove it.
 - **Build:**
@@ -1566,7 +1558,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 - **Prompt:** "I am Preston. Do P0."
 - **Files:** `Services/IStockPriceService.cs`, `Services/StockPriceService.cs`, `Services/StockQuote.cs`,
   `Utilities/PortfolioRules.cs`, one line in `Program.cs` (§5.4, ask first)
-- **Depends on:** S0 (BankRules), H0 (`AddHttpClient` line)
+- **Depends on:** S0, H0 (`AddHttpClient` line)
 - **Build:**
   - Pick a quote API with the team (any provider is fine, Q31). Prefer one with a free key and good
     coverage. Key goes in user-secrets as `StockApi:ApiKey`.

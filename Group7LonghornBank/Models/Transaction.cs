@@ -52,5 +52,42 @@ namespace Group7LonghornBank.Models
                 return newest?.DisputeStatus;
             }
         }
+
+        //--LUKAS--
+        //Seed amounts have mixed signs (CLAUDE.md 3.1), so never decide direction from the sign alone.
+        //Withdraw and Fee always take money out. Transfer takes money out only when its Amount is negative.
+        //Deposit (and the Bonus type, once it exists) never take money out.
+        public Boolean IsMoneyOut
+        {
+            get
+            {
+                if (TransactionType == TransactionType.Withdraw || TransactionType == TransactionType.Fee)
+                {
+                    return true;
+                }
+                if (TransactionType == TransactionType.Transfer)
+                {
+                    return Amount < 0;
+                }
+                return false;
+            }
+        }
+
+        //Amount from the account's point of view: negative = money leaves, positive = money arrives (D24)
+        [Display(Name = "Amount")]
+        [DisplayFormat(DataFormatString = "{0:C}")]
+        public Decimal SignedAmount
+        {
+            get
+            {
+                Decimal decAbsolute = Math.Abs(Amount);
+
+                if (IsMoneyOut)
+                {
+                    return -decAbsolute;
+                }
+                return decAbsolute;
+            }
+        }
     }
 }
