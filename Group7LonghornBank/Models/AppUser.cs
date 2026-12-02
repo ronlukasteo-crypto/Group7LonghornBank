@@ -56,6 +56,45 @@ namespace Group7LonghornBank.Models
         [InverseProperty(nameof(Dispute.ResolvedBy))]
         public List<Dispute> DisputesResolved { get; set; } = new List<Dispute>();
 
+        //--SADIEN--
+        //D4 + Q&A #51: age 70 can still contribute to an IRA, age 65 is qualified (both inclusive)
+        public const Int32 IRA_MAX_CONTRIBUTION_AGE = 70;
+        public const Int32 IRA_QUALIFIED_AGE = 65;
+
+        //Whole years old as of today; employees have no birthday, so 0
+        public Int32 Age
+        {
+            get
+            {
+                if (Birthday == null)
+                {
+                    return 0;
+                }
+
+                DateTime datToday = DateTime.Today;
+
+                //subtract the years, then take one back if the birthday hasn't happened yet this year
+                Int32 intAge = datToday.Year - Birthday.Value.Year;
+                if (Birthday.Value.Date > datToday.AddYears(-intAge))
+                {
+                    intAge = intAge - 1;
+                }
+                return intAge;
+            }
+        }
+
+        //D4: may contribute to an IRA only at age 70 or younger; no birthday = can't
+        public Boolean CanContributeToIra
+        {
+            get { return Birthday != null && Age <= IRA_MAX_CONTRIBUTION_AGE; }
+        }
+
+        //D4: an IRA distribution is qualified (no fee, no cap) at age 65 or older
+        public Boolean IsQualifiedForIraDistribution
+        {
+            get { return Birthday != null && Age >= IRA_QUALIFIED_AGE; }
+        }
+
         // Calculated (not stored): first name, middle initial if any, last name
         [Display(Name = "Name")]
         public String FullName

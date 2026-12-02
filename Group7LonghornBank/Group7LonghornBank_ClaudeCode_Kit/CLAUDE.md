@@ -31,8 +31,11 @@ Contents: 0 Session protocol · 1 Project · 2 Ground rules · 3 Business rules 
    `DAL/AppDbContext.cs`, `Utilities/`, `Services/`, and the controller you are extending.
    **The code is the source of truth for names.** If this file says `ApprovalStatus` but the model
    says `Status`, use the model's name and mention the mismatch in your summary.
-5. **Check dependencies.** If the task calls a shared helper or service (§5.2) that isn't in the code
-   yet, stop and tell the user who owns it. Never write a temporary copy of someone else's helper.
+5. **Check dependencies.** If the task calls a shared model property or service (§5.2) that isn't in the code
+   yet, stop and tell the user who owns it. Never write a temporary copy of someone else's code.
+   **Never create static helper classes or add files to `Utilities/`** (only the template's `AddUser.cs`
+   lives there). Business rules go on the models or in private controller methods (§4.2 "Where business
+   rules live"). If a task block or example below seems to call for a helper class, follow §4.2 instead.
 6. **Work in small phases.** Split each task into 2-4 phases (for example: view model + GET action;
    POST action + business rules; view polish + testing). At the end of every phase:
    1. List the files you created or changed.
@@ -214,22 +217,22 @@ literally and never invent a namespace.
 - `Models/ViewModels/` - view models. **Namespace is `[ProjectName].Models`** (HW4 rule) so views find them.
 - `DAL/AppDbContext.cs` - the only DbContext. No DbSet for view models or AppUser.
 - `Services/` - classes that call outside systems (Gemini, email, stock prices), registered in `Program.cs` (HW6 pattern).
-- `Utilities/` - `UserRules.cs` (rules about an AppUser: age, IRA eligibility, profile status), the template's `AddUser.cs`, and Preston's already-built `PortfolioRules.cs`. **Do not add new helper classes here** (see "Where business rules live" below).
+- `Utilities/` - only the template's `AddUser.cs`. **Do not add helper classes here** (see "Where business rules live" below).
 
 **Where business rules live (team convention; follow it for all new code).**
 
 | Kind of rule | Where it goes | Example |
 |---|---|---|
-| Looks at one Account or Transaction (formatting, signs, limits, "can this be used") | A **calculated (get-only) property or small method on the model**, like `RegistrationSubtotal` from class. No migration. Constants (ALL_CAPS `const`) go on the model too. | `Account.MaskedNumber`, `Account.CanUse`, `Account.WouldOverdraw(decTotalOut)`, `Account.IraContributions`, `Account.RemainingIraContribution` (needs `.Include(a => a.Transactions)`), `Transaction.IsMoneyOut`, `Transaction.SignedAmount` |
-| Looks at one AppUser | `Utilities/UserRules.cs` (the only helper class kept) | `UserRules.GetAge`, `UserRules.CanContributeToIra`, `UserRules.IsQualifiedDistribution`, `UserRules.IsProfileActive` |
-| Needs the database or an email service | A **private method in the controller that uses it** (an `Async` method taking what it needs) | `GetNextAccountNumberAsync`, `HasAnyAccountAsync` (BankAccountsController); `SendInsufficientFundsEmailAsync` (TransactionsController) |
+| Looks at one Account, Transaction, or StockHolding (formatting, signs, limits, "can this be used") | A **calculated (get-only) property or small method on the model**, like `RegistrationSubtotal` from class. No migration. Constants (ALL_CAPS `const`) go on the model too. | `Account.MaskedNumber`, `Account.CanUse`, `Account.WouldOverdraw(decTotalOut)`, `Account.IraContributions`, `Account.RemainingIraContribution` (needs `.Include(a => a.Transactions)`), `Transaction.IsMoneyOut`, `Transaction.SignedAmount`, `Account.IsBalanced`, `Account.TotalFees`, `Account.GetStockValue(quotes)`, `StockHolding.SharesRemaining` |
+| Looks at one AppUser | A calculated property on `AppUser` | `AppUser.Age`, `AppUser.CanContributeToIra`, `AppUser.IsQualifiedForIraDistribution` (a disabled profile is just `IsActive == false`) |
+| Needs the database or an email service | A **private method in the controller that uses it** (an `Async` method taking what it needs) | `GetNextAccountNumberAsync`, `HasAnyAccountAsync` (BankAccountsController); `SendInsufficientFundsEmailAsync` (TransactionsController); `LoadPortfolioAsync` (PortfolioController) |
 
-Adding a get-only property or constant to a model needs no migration, so the rule's owner may do it under their author marker even though the model belongs to someone else (§6). Anything stored or mapped still needs approval. Preston's `Utilities/PortfolioRules.cs` was written before this convention and stays as is; new portfolio logic goes in `PortfolioController` private methods.
+Adding a get-only property or constant to a model needs no migration, so the rule's owner may do it under their author marker even though the model belongs to someone else (§6). Anything stored or mapped still needs approval. `Utilities/` keeps only `AddUser.cs`; there is no `UserRules` or `PortfolioRules`.
 - `Views/Shared/` - `_Layout.cshtml`, `Error.cshtml`, `Success.cshtml`.
 
 ### 4.3 Header comment and comments (HW2 programming standards)
 
-Every new controller, helper, service, and view model starts with the HW2 header block:
+Every new controller, model addition, service, and view model starts with the HW2 header block:
 
 ```csharp
 //Name: Lukas Ronningen
@@ -439,7 +442,6 @@ using Microsoft.EntityFrameworkCore;
 using [ProjectName].DAL;
 using [ProjectName].Models;
 using [ProjectName].Services;
-using [ProjectName].Utilities;
 
 namespace [ProjectName].Controllers
 {
@@ -791,7 +793,7 @@ In the view (Search slides):
 </div>
 ```
 
-(Calculated model properties need no `using`. Views that call `UserRules` already have it from `_ViewImports.cshtml`.)
+(Calculated model properties need no `using`, because views already import the Models namespace.)
 
 **Details** (scaffolded Details view with `<dl>`; "one" side of a relationship with Object.Property notation):
 
@@ -999,9 +1001,9 @@ Parameter names matter: `asp-route-id` → `id`, `asp-route-accountId` → `acco
 
 Role homes after login: Customer → `BankAccounts/Index`, Employee → `Employees/Home`, Admin → `Admin/Index`.
 
-### 5.2 Shared helpers and services (signatures are the contract)
+### 5.2 Shared model rules, controller methods, and services (signatures are the contract)
 
-The owner writes these first (§7.0). Everyone else calls them and never re-implements the rule.
+The owner writes these first (§7.0). Everyone else calls them and never re-implements the rule. Rules live on models or in private controller methods; there are no helper classes (§4.2).
 Property names (`IsActive`, `ApprovalStatus`, `Birthday`, `TransactionType`, ...) must be adjusted to
 match the real models.
 
@@ -1030,15 +1032,15 @@ public Boolean IsMoneyOut { get; }    //Withdraw/Fee always; Transfer when Amoun
 public Decimal SignedAmount { get; }  //negative = out, positive = in (works with the seed's mixed signs)
 ```
 
-**`Utilities/UserRules.cs` (the one kept helper class; static methods that take an AppUser)**
+**Rules on `AppUser` (Sadien; calculated, get-only)**
 
 ```csharp
 public const Int32 IRA_MAX_CONTRIBUTION_AGE = 70;      //D4: 70 can still contribute
 public const Int32 IRA_QUALIFIED_AGE = 65;             //D4: 65 is qualified
-public static Int32 GetAge(DateTime datBirthday)
-public static Boolean IsProfileActive(AppUser user)    //false = disabled profile, view-only (D12)
-public static Boolean CanContributeToIra(AppUser user)        //age <= 70
-public static Boolean IsQualifiedDistribution(AppUser user)   //age >= 65
+public Int32 Age { get; }                              //whole years as of today; 0 if no birthday
+public Boolean CanContributeToIra { get; }             //age <= 70 (no birthday = false)
+public Boolean IsQualifiedForIraDistribution { get; }  //age >= 65 (no birthday = false)
+//a disabled profile (D12, view-only) is simply IsActive == false
 ```
 
 **Private controller methods (write them in the controller that needs them)**
@@ -1050,39 +1052,33 @@ private async Task<Int64> GetNextAccountNumberAsync()
 //BankAccountsController / AccountController (Sadien): true if the customer has an account in any status
 private async Task<Boolean> HasAnyAccountAsync(String strUserName)
 
+//PortfolioController (Preston): loads one investment account with StockHoldings -> Stock -> StockType,
+//StockHoldings -> StockSales, StockHoldings -> FeeTransaction/PurchaseTransaction, Transactions, and User,
+//ordered by PurchaseDate then StockHoldingID (FIFO), so the Account properties below see the data
+private async Task<Account?> LoadPortfolioAsync(Int32 intAccountID)
+
 //TransactionsController (Lukas): D2/D15 emails the customer that a transaction was rejected for insufficient funds
 private async Task SendInsufficientFundsEmailAsync(AppUser user, Account account, Decimal decAttempted, String strWhatHappened)
 ```
 
-If two controllers need the same database rule, put the logic on a model property instead (as with the IRA contribution rule) rather than copying the method.
+If two controllers need the same multi-line database rule, put the logic on a model property instead (as with the IRA contribution rule) rather than copying the method. A one-line query may be repeated.
 
-**`Utilities/PortfolioRules.cs` (Preston, P0)**
+**Portfolio rules on `Account` / `StockHolding` (Preston; calculated, get-only)**
 
 ```csharp
-public static class PortfolioRules
-{
-    public const Decimal PURCHASE_FEE = 10m;
-    public const Decimal SALE_FEE = 15m;
-    public const Decimal BONUS_RATE = 0.10m;
+//Account
+public const Decimal PURCHASE_FEE = 10m;
+public const Decimal SALE_FEE = 15m;
+public const Decimal BONUS_RATE = 0.10m;
+public Boolean IsBalanced { get; }      //D9: >= 2 Ordinary stocks, >= 1 Index Fund, >= 1 Mutual Fund (lots with shares left)
+public Decimal TotalFees { get; }       //active Fee transactions on the account + purchase fees posted elsewhere (OD1), each once
+public Decimal? GetStockValue(Dictionary<String, StockQuote> quotes)   //null if ANY needed price is missing (D8)
 
-    //loads one investment account with StockHoldings -> Stock -> StockType, StockHoldings -> StockSales,
-    //and the fee transactions, so the methods below work
-    public static async Task<Account> LoadPortfolioAsync(AppDbContext context, Int32 intAccountID)
-
-    //SharesPurchased minus the sum of StockSale.SharesSold for this lot
-    public static Int32 GetRemainingShares(StockHolding holding)
-
-    //D9: >= 2 different Ordinary stocks, >= 1 Index Fund, >= 1 Mutual Fund (lots with shares left only)
-    public static Boolean IsBalanced(Account portfolio)
-
-    //value of all remaining shares at current prices; null if ANY needed price is unavailable (D8)
-    public static Decimal? GetStockValue(Account portfolio, Dictionary<String, StockQuote> quotes)
-
-    //every active Fee transaction posted to this portfolio account, PLUS purchase fees linked by its lots
-    //that were posted to a different account (OD1), each fee counted once
-    public static Decimal GetTotalFees(Account portfolio)
-}
+//StockHolding (already exists)
+public int SharesRemaining { get; }     //SharesPurchased minus sum of StockSale.SharesSold
 ```
+
+Include the related data (see `LoadPortfolioAsync` above) before reading these properties.
 
 **Services (registered in `Program.cs`, injected into controllers)**
 
@@ -1157,9 +1153,9 @@ If you need a change in someone else's file, write down exactly what you need an
 
 | Owner | Owns (create and edit) |
 |---|---|
-| **Sadien** | `Controllers/HomeController.cs`, `Controllers/AccountController.cs`, `Controllers/BankAccountsController.cs` · `Views/Home/*`, `Views/Account/*`, `Views/BankAccounts/*` · `Views/Shared/_Layout.cshtml`, `Views/Shared/Error.cshtml`, `Views/Shared/Success.cshtml`, `Views/_ViewImports.cshtml`, `wwwroot/css/site.css` · `Utilities/UserRules.cs` · `Models/AppUser.cs`, `Models/Account.cs` (+ its enums) · view models: `RegisterViewModel`, `LoginViewModel`, `EditProfileViewModel`, `ChangePasswordViewModel`, `ApplyViewModel`, `RenameAccountViewModel` · `DAL/AppDbContext.cs` (only if the team agrees a DbSet is needed) |
+| **Sadien** | `Controllers/HomeController.cs`, `Controllers/AccountController.cs`, `Controllers/BankAccountsController.cs` · `Views/Home/*`, `Views/Account/*`, `Views/BankAccounts/*` · `Views/Shared/_Layout.cshtml`, `Views/Shared/Error.cshtml`, `Views/Shared/Success.cshtml`, `Views/_ViewImports.cshtml`, `wwwroot/css/site.css` · `Models/AppUser.cs`, `Models/Account.cs` (+ its enums) · view models: `RegisterViewModel`, `LoginViewModel`, `EditProfileViewModel`, `ChangePasswordViewModel`, `ApplyViewModel`, `RenameAccountViewModel` · `DAL/AppDbContext.cs` (only if the team agrees a DbSet is needed) |
 | **Lukas** | `Controllers/TransactionsController.cs` · `Views/Transactions/*` · `Models/Transaction.cs` (+ TransactionType, ApprovalStatus enums) · view models: `AccountDetailViewModel`, `TransactionSearchViewModel`, `DepositViewModel`, `WithdrawViewModel`, `TransferViewModel`, `AssistantViewModel` |
-| **Preston** | `Controllers/PortfolioController.cs`, `Controllers/StocksController.cs`, `Controllers/StockTypesController.cs` · `Views/Portfolio/*`, `Views/Stocks/*`, `Views/StockTypes/*` · `Utilities/PortfolioRules.cs` · `Services/IStockPriceService.cs`, `Services/StockPriceService.cs`, `Services/StockQuote.cs` · `Models/Stock.cs`, `Models/StockType.cs`, `Models/StockHolding.cs`, `Models/StockSale.cs` · view models: `PortfolioDetailViewModel`, `BuyStockViewModel`, `SellStockViewModel`, `ChatViewModel` |
+| **Preston** | `Controllers/PortfolioController.cs`, `Controllers/StocksController.cs`, `Controllers/StockTypesController.cs` · `Views/Portfolio/*`, `Views/Stocks/*`, `Views/StockTypes/*` · `Services/IStockPriceService.cs`, `Services/StockPriceService.cs`, `Services/StockQuote.cs` · `Models/Stock.cs`, `Models/StockType.cs`, `Models/StockHolding.cs`, `Models/StockSale.cs` · view models: `PortfolioDetailViewModel`, `BuyStockViewModel`, `SellStockViewModel`, `ChatViewModel` |
 | **Heidi** | `Controllers/DisputesController.cs`, `Controllers/AdminController.cs`, `Controllers/EmployeesController.cs`, `Controllers/CustomersController.cs` · `Views/Disputes/*`, `Views/Admin/*`, `Views/Employees/*`, `Views/Customers/*` · `Services/IGeminiService.cs`, `Services/GeminiService.cs`, `Services/IEmailService.cs`, `Services/EmailService.cs` · `Models/Dispute.cs` (+ DisputeStatus enum) · view models: `DisputeCreateViewModel`, `DisputeResolveViewModel`, `CustomerEditViewModel`, `EmployeeCreateViewModel`, `EmployeeEditViewModel`, `ResetPasswordViewModel` |
 | **Frozen (nobody)** | `Seeding/*`, `Controllers/SeedController.cs`, `Views/Seed/*`, existing `Migrations/*`, `RoleAdminController` |
 | **Shared, ask first** | `Program.cs` (only §5.4 lines, by the person listed) · new migrations (one person at a time, after pulling `main`, announced in the team chat, named `P2_<Name>_<Change>`) · this `CLAUDE.md` |
@@ -1202,7 +1198,7 @@ a normal page ≈ 2, a page with heavy rules ≈ 3):
 
 | When | Sadien | Lukas | Preston | Heidi |
 |---|---|---|---|---|
-| **Tue Dec 1 (foundation first)** | **S0** quick check → S0 helpers + navbar (merge tonight) | **L0** IRA rules on models (merge tonight), then L1 | **P0** price service + PortfolioRules (merge tonight), then P6 | **H0** Gemini + Email services (merge tonight), then H1 |
+| **Tue Dec 1 (foundation first)** | **S0** quick check → S0 helpers + navbar (merge tonight) | **L0** IRA rules on models (merge tonight), then L1 | **P0** price service + portfolio rules (merge tonight), then P6 | **H0** Gemini + Email services (merge tonight), then H1 |
 | Wed-Thu | S1, S2, S3 | L1, L2, L3 | P1, P2 | H2, H3, H4 |
 | Thu-Fri | S4, S5, S6, S7 | L4, L5, L6 | P3, P4, P5 | H5, H6, H7 |
 | Fri | Core feature freeze. Everyone tests other members' pages using §8 | | | |
@@ -1210,7 +1206,7 @@ a normal page ≈ 2, a page with heavy rules ≈ 3):
 | Sun-Mon | **S8 + §7.5** with the whole team: deploy, re-seed, final run-through, submit before noon | | | |
 
 Cross-member dependencies (the caller codes against §5 names and waits for the owner's merge):
-S4 needs L0 (Account IRA properties, UserRules) and H0 (email). L1-L5 need S0 (Account and Transaction properties). L3-L5 need H0.
+S4 needs L0 (Account IRA properties, AppUser IRA properties) and H0 (email). L1-L5 need S0 (Account and Transaction properties). L3-L5 need H0.
 P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 links to P2. H6 links to L1 and P1.
 
 ---
@@ -1219,7 +1215,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 
 #### S0 - Model audit + shared foundation (do this first; everyone depends on it)
 - **Prompt:** "I am Sadien. Do S0."
-- **Files:** `Utilities/UserRules.cs` (new) · `Models/Account.cs` and `Models/Transaction.cs` (get-only properties and constants only) ·
+- **Files:** `Models/AppUser.cs`, `Models/Account.cs` and `Models/Transaction.cs` (get-only properties and constants only) ·
   `Views/Shared/_Layout.cshtml` · `Views/Shared/Success.cshtml` (new) · `Views/_ViewImports.cshtml` ·
   `Controllers/HomeController.cs` (redirect logic)
 - **Build:**
@@ -1232,19 +1228,19 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
      `LinkedTransactionID`; the seeded StockHoldings point at their seeded purchase and fee transactions.
      OD2 and OD3 are already decided (§3.3). OD1 follows Q35 (final), so **do not stop here**;
      report the table and continue with steps 2-7.
-  2. Write `UserRules.cs` and the model properties exactly as in §5.2 (rules live on models, not in helper classes).
+  2. Write the model properties exactly as in §5.2 (rules live on models, not in helper classes).
   3. Add the Account and Transaction get-only properties and constants (§5.2).
   4. Create `Success.cshtml` (`@model String[]`, green `alert alert-success`, loop over the messages,
      a "Home" button to `Home/Index`). Copy the structure of the template's `Error.cshtml`.
   5. `_Layout.cshtml`: collapsing Bootstrap navbar (`navbar-expand-lg` + toggler), the viewport meta tag,
      `container` body, every link in §5.3 shown with `User.IsInRole(...)` / signed-in checks, Log In /
      Log Out from the template. Links to pages that don't exist yet are expected.
-  6. Keep `@using [ProjectName].Utilities` in `_ViewImports.cshtml` so views can call `UserRules`.
+  6. Views already import the Models namespace, so no extra `using` is needed for model properties.
   7. `Home/Index`: anonymous users see the welcome view (content in S1). Signed-in users are redirected
      to their role home (§5.1).
 - **Done when:**
   - [ ] Audit table delivered (OD1-OD3 answers are already recorded in §3.3).
-  - [ ] `dotnet build` passes; the model properties and UserRules behave as described (spot-check `MaskedNumber`, `UserRules.GetAge`, `IsMoneyOut` on a seeded Withdraw and a seeded transfer).
+  - [ ] `dotnet build` passes; the model properties behave as described (spot-check `MaskedNumber`, `AppUser.Age`, `IsMoneyOut` on a seeded Withdraw and a seeded transfer).
   - [ ] Navbar shows the right links for anonymous, `cbaker@freezing.co.uk`, `t.jacobs@longhornbank.neet`, `a.taylor@longhornbank.neet`.
   - [ ] Narrow browser window (F12 device mode) → navbar collapses into a hamburger; nothing overflows sideways.
 
@@ -1337,7 +1333,7 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 - **Depends on:** S0, S4
 - **Build:**
   - `[Authorize(Roles = "Customer")]`. If `HasAnyAccountAsync` is false → redirect to Apply (spec: must
-    apply first). Lukas and Preston call the same helper at the top of their customer GET actions.
+    apply first). Lukas and Preston do the same check at the top of their customer GET actions with a private `HasAnyAccountAsync` in their own controller (one line: `_context.Accounts.AnyAsync(a => a.User.UserName == User.Identity.Name)`; a private method can't be shared across controllers, and a one-line query is fine to repeat).
   - Table of the customer's accounts: account name, type, masked number (last 4 only), balance, status
     (`Active` / `Inactive` / `Pending approval` for investment). Inactive accounts stay visible (D11).
   - Links per row: Details (checking/savings/IRA → `Transactions/AccountDetail/{id}`; investment →
@@ -1385,9 +1381,9 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 - **Prompt:** "I am Lukas. Do L0."
 - **STATUS: done.** The IRA and overdraft rules now live on the models (`Account.IraContributions`,
   `Account.RemainingIraContribution`, `Account.WouldOverdraw`, IRA constants) and in
-  `Utilities/UserRules.cs` (`CanContributeToIra`, `IsQualifiedDistribution`), per the §4.2 convention.
+  `AppUser` (`CanContributeToIra`, `IsQualifiedForIraDistribution`), per the §4.2 convention.
   The email method and the `Bonus` enum member are in **L1** ("Carried over from L0"). Do not redo the finished work.
-- **Files:** `Models/Account.cs`, `Models/Transaction.cs`, `Utilities/UserRules.cs` (all done)
+- **Files:** `Models/Account.cs`, `Models/Transaction.cs`, `Models/AppUser.cs` (all done)
 - **Done when:**
   - [x] Build passes; the members above exist.
   - [ ] cbaker's IRA (2290000023) shows $1,500 contributed and $3,500 remaining (checked in L1 or L3 with a temporary test; remove it after).
@@ -1554,10 +1550,10 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
 
 ### Preston: Investments & Securities
 
-#### P0 - Stock price service + PortfolioRules (do this first)
+#### P0 - Stock price service + portfolio rules (do this first)
 - **Prompt:** "I am Preston. Do P0."
 - **Files:** `Services/IStockPriceService.cs`, `Services/StockPriceService.cs`, `Services/StockQuote.cs`,
-  `Utilities/PortfolioRules.cs`, one line in `Program.cs` (§5.4, ask first)
+  portfolio properties on `Models/Account.cs`, one line in `Program.cs` (§5.4, ask first)
 - **Depends on:** S0, H0 (`AddHttpClient` line)
 - **Build:**
   - Pick a quote API with the team (any provider is fine, Q31). Prefer one with a free key and good
@@ -1569,14 +1565,14 @@ P2-P5 need S0 and P0. H2, H5 need S0. H1 links to P4/P5. L2 links to H3. L7 link
   - To avoid rate limits on pages that list every stock, keep quotes for up to 2 minutes in a
     `private static Dictionary<String, StockQuote>` inside the service and reuse them. Always show the
     quote's `RetrievedAt` time next to the price.
-  - Write `PortfolioRules.cs` exactly as in §5.2 (FIFO order everywhere = `PurchaseDate`, then `StockHoldingID`).
+  - Portfolio rules are `Account` properties as in §5.2; `LoadPortfolioAsync` is a private method in `PortfolioController` (FIFO order everywhere = `PurchaseDate`, then `StockHoldingID`).
   - Temporary test action: fetch all 21 seeded tickers and report which return null. Mutual funds
     (FXAIX, FLCEX) and some symbols (CORN, NSDQ) aren't covered by every free API. Tell the team, then
     remove the test action.
 - **Done when:**
   - [ ] Most or all seeded tickers return a price; any that fail return null without crashing.
   - [ ] With a wrong key, `GetQuoteAsync` returns null (no exception reaches the page).
-  - [ ] PortfolioRules: mb's portfolio is balanced, cbaker's is not (no index fund).
+  - [ ] `Account.IsBalanced`: mb's portfolio is balanced, cbaker's is not (no index fund).
 
 #### P1 - Portfolio entry point + portfolio detail page
 - **Prompt:** "I am Preston. Do P1."

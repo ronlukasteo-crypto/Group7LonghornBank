@@ -118,6 +118,84 @@ namespace Group7LonghornBank.Models
             }
         }
 
+        //--PRESTON--
+        //D7: $10 per stock purchase, $15 per sale (per transaction, not per share)
+        public const Decimal PURCHASE_FEE = 10m;
+        public const Decimal SALE_FEE = 15m;
+
+        //D9: balanced portfolio bonus is 10% of (stock value + cash)
+        public const Decimal BONUS_RATE = 0.10m;
+
+        //D9: >= 2 different Ordinary stocks, >= 1 Index Fund, >= 1 Mutual Fund (lots with shares left only).
+        //Callers must Include StockHoldings -> Stock -> StockType and StockHoldings -> StockSales first.
+        public Boolean IsBalanced
+        {
+            get
+            {
+                List<StockHolding> activeLots = StockHoldings.Where(h => h.SharesRemaining > 0).ToList();
+
+                Int32 intOrdinary = activeLots.Where(h => h.Stock.StockType.TypeName == "Ordinary")
+                                              .Select(h => h.StockID).Distinct().Count();
+                Boolean bolIndex = activeLots.Any(h => h.Stock.StockType.TypeName == "Index Fund");
+                Boolean bolMutual = activeLots.Any(h => h.Stock.StockType.TypeName == "Mutual Fund");
+
+                return intOrdinary >= 2 && bolIndex && bolMutual;
+            }
+        }
+
+        //OD1: every active Fee transaction on this account PLUS purchase fees linked by its lots that sit on
+        //another account, each fee counted once (by TransactionID). Include Transactions and the lots' FeeTransaction.
+        [Display(Name = "Total Fees")]
+        [DisplayFormat(DataFormatString = "{0:C}")]
+        public Decimal TotalFees
+        {
+            get
+            {
+                Dictionary<Int32, Decimal> fees = new Dictionary<Int32, Decimal>();
+
+                //fees posted to this account
+                foreach (Transaction transaction in Transactions.Where(t => t.TransactionType == TransactionType.Fee && t.IsActive))
+                {
+                    fees[transaction.TransactionID] = Math.Abs(transaction.Amount);
+                }
+
+                //purchase fees that were paid from another account
+                foreach (StockHolding holding in StockHoldings)
+                {
+                    if (holding.FeeTransaction != null && holding.FeeTransaction.IsActive)
+                    {
+                        fees[holding.FeeTransaction.TransactionID] = Math.Abs(holding.FeeTransaction.Amount);
+                    }
+                }
+
+                return fees.Values.Sum();
+            }
+        }
+
+        //D8: value of all remaining shares at current prices; null if ANY needed price is unavailable (never use $0)
+        public Decimal? GetStockValue(Dictionary<String, Group7LonghornBank.Services.StockQuote> quotes)
+        {
+            Decimal decTotal = 0m;
+
+            foreach (StockHolding holding in StockHoldings)
+            {
+                //lots that are completely sold don't need a price
+                if (holding.SharesRemaining <= 0)
+                {
+                    continue;
+                }
+
+                if (quotes == null || quotes.ContainsKey(holding.Stock.Ticker) == false || quotes[holding.Stock.Ticker] == null)
+                {
+                    return null;
+                }
+
+                decTotal += holding.SharesRemaining * quotes[holding.Stock.Ticker].Price;
+            }
+
+            return decTotal;
+        }
+
         //D2 + Q&A #9: true if taking decTotalOut (amount plus any fees) would push the balance below $0
         public Boolean WouldOverdraw(Decimal decTotalOut)
         {
