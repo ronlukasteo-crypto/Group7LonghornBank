@@ -1,0 +1,102 @@
+@* --LUKAS-- *@
+@model AccountDetailViewModel
+
+@{
+    ViewBag.Title = "Account Detail";
+}
+
+<h2>@Model.Account.AccountName</h2>
+
+<dl class="row">
+    <dt class="col-sm-3">Account Number</dt>
+    <dd class="col-sm-9">
+        @if (Model.ShowFullAccountNumber)
+        {
+            @Html.DisplayFor(model => model.Account.AccountNumber)
+        }
+        else
+        {
+            @Html.DisplayFor(model => model.Account.MaskedNumber)
+        }
+    </dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.Account.AccountType)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Account.AccountType)</dd>
+
+    <dt class="col-sm-3">@Html.DisplayNameFor(model => model.Account.StatusText)</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Account.StatusText)</dd>
+
+    @if (Model.ShowFullAccountNumber)
+    {
+        <dt class="col-sm-3">Owner</dt>
+        <dd class="col-sm-9">@Model.Account.User.FullName (@Model.Account.User.Email)</dd>
+    }
+
+    @* available balance = stored Balance; pending deposits are not included *@
+    <dt class="col-sm-3">Available Balance</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Account.Balance)</dd>
+
+    <dt class="col-sm-3">Pending Deposits</dt>
+    <dd class="col-sm-9">@Model.PendingTotal.ToString("C")</dd>
+</dl>
+
+@if (Model.PendingDeposits.Count > 0)
+{
+    <div class="alert alert-warning">
+        <strong>Awaiting admin approval:</strong>
+        <ul class="mb-0">
+            @foreach (Transaction pending in Model.PendingDeposits)
+            {
+                <li>@pending.Amount.ToString("C") deposit on @Html.DisplayFor(modelItem => pending.TransactionDate)</li>
+            }
+        </ul>
+    </div>
+}
+
+<p>
+    @if (Model.Account.AccountType == AccountType.Stock && Model.Account.ApprovalStatus == ApprovalStatus.Approved)
+    {
+        <a asp-controller="Portfolio" asp-action="Details" asp-route-id="@Model.Account.AccountID" class="btn btn-primary">Portfolio Details</a>
+    }
+    @if (Model.ShowActionButtons)
+    {
+        <a asp-action="Deposit" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Deposit</a>
+        <a asp-action="Withdraw" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Withdraw</a>
+        <a asp-action="Transfer" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Transfer</a>
+    }
+    <a asp-action="DetailedSearch" asp-route-id="@Model.Account.AccountID" class="btn btn-secondary">Search Transactions</a>
+</p>
+
+<p>Displaying @ViewBag.SelectedTransactions of @ViewBag.AllTransactions Transactions</p>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Transaction #</th>
+            <th>Type</th>
+            <th>Description</th>
+            <th>Amount</th>
+            <th>Date</th>
+            <th>Approval Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (Transaction item in Model.Transactions)
+        {
+            <tr>
+                <td><a asp-action="Details" asp-route-id="@item.TransactionID">@item.TransactionID - View</a></td>
+                <td>@Html.DisplayFor(modelItem => item.TransactionType)</td>
+                <td>@Html.DisplayFor(modelItem => item.Description)</td>
+                @* D24: amount from this account's point of view (negative = money out) *@
+                <td>@item.SignedAmount.ToString("C")</td>
+                <td>@Html.DisplayFor(modelItem => item.TransactionDate)</td>
+                <td>@Html.DisplayFor(modelItem => item.ApprovalStatus)</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (User.IsInRole("Customer"))
+{
+    <a asp-controller="BankAccounts" asp-action="Index">Back to My Accounts</a>
+}
