@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 //Be sure to remove the []
 using Group7LonghornBank.DAL;
 using Group7LonghornBank.Models;
+using Group7LonghornBank.Services;
 
 //create a web application builder
 var builder = WebApplication.CreateBuilder(args);
@@ -53,6 +54,12 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
 });
 
+
+//--HEIDI--
+//H0 (CLAUDE.md 5.4): HttpClient plus the Gemini and email services
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<IGeminiService, GeminiService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 //build the app
 var app = builder.Build();
