@@ -1,0 +1,32 @@
+@model Account
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Invest";
+}
+
+@* --PRESTON-- *@
+<h2>Invest</h2>
+
+@if (Model != null)
+{
+    <div class="alert alert-info">Your investment account is awaiting admin approval.</div>
+    <p>@Model.AccountName (@Model.MaskedNumber)</p>
+    <a asp-action="Details" asp-route-id="@Model.AccountID" class="btn btn-primary">View Portfolio</a>
+}
+else
+{
+    <p>You do not currently have an investment account. An investment account lets you hold cash and stocks in one portfolio.</p>
+    if (ViewBag.IsProfileActive == true)
+    {
+        <a asp-controller="BankAccounts" asp-action="Apply" asp-route-type="@AccountType.Stock" class="btn btn-primary">Open an Investment Account</a>
+    }
+}
+
+@* --PRESTON-- *@
+@if (ViewBag.IsProfileActive == false)
+{
+    <div class="alert alert-warning mt-3">Your profile is disabled. You can view your accounts but can't make changes.</div>
+}
+
+@* --PRESTON-- *@
+<p class="mt-3"><a asp-controller="BankAccounts" asp-action="Index">Back to My Accounts</a></p>
