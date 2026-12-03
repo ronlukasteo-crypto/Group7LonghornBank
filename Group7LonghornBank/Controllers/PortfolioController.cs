@@ -152,6 +152,149 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--PRESTON--
+        // POST: Portfolio/ProcessInvestmentAccounts; Heidi's admin dashboard posts here.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> ProcessInvestmentAccounts()
+        {
+            try
+            {
+                // NOT FROM CLASS: Serializable isolation keeps each bonus calculation and balance update together when processing overlaps another account change.
+                using (IDbContextTransaction dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+                {
+                    String strUserName = User.Identity?.Name ?? "";
+                    AppUser? admin = await _context.Users.FirstOrDefaultAsync(u => u.UserName == strUserName);
+                    //D13: an older login cookie cannot let a terminated admin pay bonuses.
+                    if (admin == null || admin.IsActive == false)
+                    {
+                        return View("Error", new String[] { "An active administrator profile is required to process investment accounts." });
+                    }
+
+                    //D9/Q32: recalculate each run; there is no once-per-day or already-paid restriction.
+                    List<PortfolioDetailViewModel> results = await BuildInvestmentProcessingPreviewAsync();
+                    Dictionary<Int32, Decimal> bonuses = ViewBag.Bonuses;
+                    Dictionary<Int32, String> outcomes = ViewBag.ProcessingOutcomes;
+                    foreach (PortfolioDetailViewModel result in results)
+                    {
+                        Account portfolio = result.Portfolio;
+                        if (bonuses.ContainsKey(portfolio.AccountID) == false)
+                        {
+                            continue;
+                        }
+
+                        //D9: record the bonus as its own approved transaction, not a deposit or a fee.
+                        Transaction bonus = new Transaction();
+                        bonus.Account = portfolio;
+                        bonus.Amount = bonuses[portfolio.AccountID];
+                        bonus.TransactionDate = DateTime.Today;
+                        bonus.TransactionType = TransactionType.Bonus;
+                        bonus.Description = "Balanced Portfolio Bonus";
+                        bonus.ApprovalStatus = ApprovalStatus.Approved;
+                        bonus.IsActive = true;
+                        _context.Transactions.Add(bonus);
+                        portfolio.Balance += bonus.Amount;
+                        outcomes[portfolio.AccountID] = "Paid";
+                    }
+
+                    //All qualifying balances and ledger rows succeed together; skipped accounts are untouched.
+                    if (bonuses.Count > 0)
+                    {
+                        await _context.SaveChangesAsync();
+                    }
+                    await dbTransaction.CommitAsync();
+                    ViewBag.IsPreview = false;
+                    return View("ProcessResults", results);
+                }
+            }
+            catch (OverflowException)
+            {
+                return View("Error", new String[] { "The bonus run could not be completed because an account value was too large. No bonuses were saved." });
+            }
+            catch (DbUpdateException)
+            {
+                return View("Error", new String[] { "The bonus run could not be completed. No bonuses were saved. Please reopen the admin dashboard before trying again." });
+            }
+            catch (Microsoft.Data.SqlClient.SqlException)
+            {
+                return View("Error", new String[] { "The bonus run could not be completed because account data changed or the database was unavailable. Please reopen the admin dashboard before trying again." });
+            }
+        }
+
+        //--PRESTON--
+        //P5/D9: read-only valuation of every approved portfolio, including inactive accounts.
+        private async Task<List<PortfolioDetailViewModel>> BuildInvestmentProcessingPreviewAsync()
+        {
+            List<Account> portfolios = await _context.Accounts
+                .Include(a => a.User)
+                .Include(a => a.StockHoldings).ThenInclude(h => h.Stock).ThenInclude(s => s.StockType)
+                .Include(a => a.StockHoldings).ThenInclude(h => h.StockSales)
+                .Where(a => a.AccountType == AccountType.Stock && a.ApprovalStatus == ApprovalStatus.Approved)
+                .OrderBy(a => a.AccountNumber)
+                .ToListAsync();
+            List<PortfolioDetailViewModel> results = new List<PortfolioDetailViewModel>();
+            Dictionary<Int32, Decimal> bonuses = new Dictionary<Int32, Decimal>();
+            Dictionary<Int32, Decimal> startingBalances = new Dictionary<Int32, Decimal>();
+            Dictionary<Int32, String> outcomes = new Dictionary<Int32, String>();
+            Dictionary<String, StockQuote?> retrievedQuotes = new Dictionary<String, StockQuote?>();
+
+            foreach (Account portfolio in portfolios)
+            {
+                PortfolioDetailViewModel result = new PortfolioDetailViewModel();
+                result.Portfolio = portfolio;
+                result.Holdings = portfolio.StockHoldings.Where(h => h.SharesRemaining > 0)
+                    .OrderBy(h => h.PurchaseDate).ThenBy(h => h.StockHoldingID).ToList();
+                results.Add(result);
+                startingBalances[portfolio.AccountID] = portfolio.Balance;
+                if (portfolio.IsBalanced == false)
+                {
+                    outcomes[portfolio.AccountID] = "Skipped: unbalanced portfolio";
+                    continue;
+                }
+
+                //D8: request each distinct ticker once for the run, including failed quotes.
+                foreach (String strTicker in result.Holdings.Select(h => h.Stock.Ticker).Distinct())
+                {
+                    if (retrievedQuotes.ContainsKey(strTicker) == false)
+                    {
+                        retrievedQuotes[strTicker] = await GetTradeQuoteAsync(strTicker);
+                    }
+                    StockQuote? quote = retrievedQuotes[strTicker];
+                    if (quote != null && quote.Price > 0)
+                    {
+                        result.Quotes[strTicker] = quote;
+                    }
+                }
+                try
+                {
+                    result.StockValue = portfolio.GetStockValue(result.Quotes);
+                    if (result.StockValue == null)
+                    {
+                        outcomes[portfolio.AccountID] = "Skipped: price unavailable";
+                        continue;
+                    }
+                    result.TotalValue = portfolio.Balance + result.StockValue.Value;
+                    //D9: 10% of cash plus remaining stock value before the bonus, rounded to cents.
+                    bonuses[portfolio.AccountID] = Math.Round(Account.BONUS_RATE * result.TotalValue.Value, 2);
+                    outcomes[portfolio.AccountID] = "Ready";
+                }
+                catch (OverflowException)
+                {
+                    result.StockValue = null;
+                    result.TotalValue = null;
+                    outcomes[portfolio.AccountID] = "Skipped: portfolio value is too large to calculate";
+                }
+            }
+
+            //HW4 ViewBag pattern: display values only; later processing recalculates them on the server.
+            ViewBag.Bonuses = bonuses;
+            ViewBag.StartingBalances = startingBalances;
+            ViewBag.ProcessingOutcomes = outcomes;
+            ViewBag.IsPreview = true;
+            return results;
+        }
+
+        //--PRESTON--
         // GET: Portfolio/PendingApplications; show every pending investment application, including inactive accounts.
         [HttpGet]
         [Authorize(Roles = "Admin")]

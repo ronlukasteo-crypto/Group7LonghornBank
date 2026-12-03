@@ -1,0 +1,75 @@
+@model List<PortfolioDetailViewModel>
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Investment Account Processing";
+    Dictionary<Int32, Decimal> bonuses = ViewBag.Bonuses;
+    Dictionary<Int32, Decimal> startingBalances = ViewBag.StartingBalances;
+    Dictionary<Int32, String> outcomes = ViewBag.ProcessingOutcomes;
+}
+
+@* --PRESTON-- *@
+<h2>Investment Account Processing</h2>
+@if (ViewBag.IsPreview == true)
+{
+    <div class="alert alert-info">Preview only. No bonuses have been paid.</div>
+    <p>Bonuses ready: @bonuses.Count</p>
+}
+else
+{
+    <div class="alert alert-success">Investment account processing is complete.</div>
+    <p>Bonuses paid: @bonuses.Count</p>
+}
+<p>Approved accounts checked: @Model.Count. Balanced inactive investment accounts are included.</p>
+@if (outcomes.Values.Any(outcome => outcome == "Skipped: price unavailable"))
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later.</div>
+}
+
+@* --PRESTON-- *@
+@if (Model.Count == 0)
+{
+    <p>There are no approved investment accounts to process.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr><th>Account</th><th>Customer</th><th>Account Status</th><th>Cash Before Bonus</th><th>Stock Value</th><th>Bonus</th><th>Outcome</th></tr>
+            </thead>
+            <tbody>
+                @foreach (PortfolioDetailViewModel result in Model)
+                {
+                    <tr>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@result.Portfolio.AccountID">@result.Portfolio.AccountName</a>
+                            <span class="d-block">@result.Portfolio.AccountNumber</span>
+                        </td>
+                        <td>@result.Portfolio.User.FirstName @result.Portfolio.User.LastName</td>
+                        <td>@result.Portfolio.StatusText</td>
+                        <td>@startingBalances[result.Portfolio.AccountID].ToString("C")</td>
+                        <td>
+                            @if (result.StockValue.HasValue)
+                            {
+                                @result.StockValue.Value.ToString("C")
+                                foreach (String strTicker in result.Quotes.Keys)
+                                {
+                                    <small class="d-block">@strTicker: @result.Quotes[strTicker].Price.ToString("C") — @result.Quotes[strTicker].Source, as of @result.Quotes[strTicker].RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+                                }
+                            }
+                            else
+                            {
+                                <span>@(result.Portfolio.IsBalanced ? "Unavailable" : "Not calculated")</span>
+                            }
+                        </td>
+                        <td>@(bonuses.ContainsKey(result.Portfolio.AccountID) ? bonuses[result.Portfolio.AccountID].ToString("C") : "—")</td>
+                        <td>@outcomes[result.Portfolio.AccountID]</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@* --PRESTON-- *@
+<p><a asp-controller="Admin" asp-action="Index">Back to Admin Dashboard</a></p>
