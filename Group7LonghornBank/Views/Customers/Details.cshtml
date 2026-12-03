@@ -1,0 +1,103 @@
+@model Group7LonghornBank.Models.AppUser
+
+@{
+    ViewData["Title"] = "Customer Profile";
+    string nextActiveValue = Model.IsActive ? "false" : "true";
+}
+
+<h1>@Model.FullName</h1>
+
+@if (TempData["CustomerMessage"] is string message)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (TempData["CustomerError"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">
+        Edit Customer
+    </a>
+
+    <a asp-action="ResetPassword" asp-route-id="@Model.Id"
+       class="btn btn-outline-primary">Reset Password</a>
+
+    <form asp-action="ToggleActive" method="post">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <input type="hidden" name="isActive" value="@nextActiveValue" />
+        <button type="submit" class="btn btn-outline-secondary">
+            @(Model.IsActive ? "Disable Customer" : "Enable Customer")
+        </button>
+    </form>
+</div>
+
+<dl>
+    <dt>Email</dt>
+    <dd>@Model.Email</dd>
+
+    <dt>Phone</dt>
+    <dd>@Model.PhoneNumber</dd>
+
+    <dt>Address</dt>
+    <dd>
+        @Model.Street<br />
+        @Model.City, @Model.State @Model.Zip
+    </dd>
+
+    <dt>Birthday</dt>
+    <dd>@(Model.Birthday?.ToString("d") ?? "—")</dd>
+
+    <dt>Status</dt>
+    <dd>@(Model.IsActive ? "Enabled" : "Disabled")</dd>
+</dl>
+
+<h2>Accounts</h2>
+
+@if (Model.Accounts.Count == 0)
+{
+    <p>This customer has no accounts.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Account</th>
+                    <th scope="col">Number</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Balance</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in Model.Accounts.OrderBy(item => item.AccountNumber))
+                {
+                    <tr>
+                        <td>@account.AccountName</td>
+                        <td>@account.AccountNumber</td>
+                        <td>@account.AccountType</td>
+                        <td>@account.Balance.ToString("C")</td>
+                        <td>
+                            @if (account.AccountType == Group7LonghornBank.Models.AccountType.Stock)
+                            {
+                                <a asp-controller="Portfolio" asp-action="Details"
+                                   asp-route-id="@account.AccountID">View portfolio</a>
+                            }
+                            else
+                            {
+                                <a asp-controller="Transactions" asp-action="AccountDetail"
+                                   asp-route-id="@account.AccountID">View account</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<a asp-action="Index" class="btn btn-outline-secondary">Back to Customers</a>
