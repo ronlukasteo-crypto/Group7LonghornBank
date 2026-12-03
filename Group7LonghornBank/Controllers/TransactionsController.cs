@@ -283,9 +283,8 @@ namespace Group7LonghornBank.Controllers
                 && transaction.IsActive == true
                 && transaction.ApprovalStatus == ApprovalStatus.Approved)
             {
-                //DisputeStatus.Accepted (= 1) is added to the enum in H5, so compare the number until then
                 Boolean bolWaiting = transaction.Disputes.Any(d => d.DisputeStatus == DisputeStatus.Submitted);
-                Boolean bolAccepted = transaction.Disputes.Any(d => (Int32)d.DisputeStatus == 1);
+                Boolean bolAccepted = transaction.Disputes.Any(d => d.DisputeStatus == DisputeStatus.Accepted);
                 bolShowDisputeButton = (bolWaiting == false && bolAccepted == false);
             }
             ViewBag.ShowDisputeButton = bolShowDisputeButton;
