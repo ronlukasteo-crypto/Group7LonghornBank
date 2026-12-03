@@ -64,7 +64,7 @@ namespace Group7LonghornBank.Controllers
             }
 
             //D19: phone may be typed with formatting; store only the 10 digits, like the seeded users
-            String strPhone = rvm.PhoneNumber.Replace("(", "").Replace(")", "").Replace("-", "").Replace(".", "").Replace(" ", "");
+            String strPhone = CleanPhone(rvm.PhoneNumber);
 
             //this code maps the RegisterViewModel to the AppUser domain model
             AppUser newUser = new AppUser
@@ -216,24 +216,115 @@ namespace Group7LonghornBank.Controllers
             return View("Error", new string[] { "You are not authorized for this resource" });
         }
 
+        //--SADIEN--
         //GET: Account/Index
-        public IActionResult Index()
+        //S3: "My Profile" page for any signed-in user. message comes from a redirect after a successful change.
+        public async Task<IActionResult> Index(String message)
         {
-            IndexViewModel ivm = new IndexViewModel();
+            //get the logged-in user from the database
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
 
-            //get user info
-            String id = User.Identity.Name;
-            AppUser user = _context.Users.FirstOrDefault(u => u.UserName == id);
+            //only customers have a birthday to show (employees have none in the seed)
+            ViewBag.IsCustomer = User.IsInRole("Customer");
+            ViewBag.Message = message;
 
-            //populate the view model
-            //(i.e. map the domain model to the view model)
-            ivm.Email = user.Email;
-            ivm.HasPassword = true;
-            ivm.UserID = user.Id;
-            ivm.UserName = user.UserName;
+            //the view shows the AppUser itself (a details page); the password is never shown
+            return View(user);
+        }
 
-            //send data to the view
-            return View(ivm);
+        //--SADIEN--
+        //GET: Account/EditProfile
+        //S3: fill the form with the user's current values
+        public async Task<IActionResult> EditProfile()
+        {
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+
+            //map the domain model to the view model (only the fields that may be edited)
+            EditProfileViewModel epvm = new EditProfileViewModel();
+            epvm.FirstName = user.FirstName;
+            epvm.MiddleInitial = user.MiddleInitial;
+            epvm.LastName = user.LastName;
+            epvm.Street = user.Street;
+            epvm.City = user.City;
+            epvm.State = user.State;
+            epvm.Zip = user.Zip;
+            epvm.PhoneNumber = user.PhoneNumber;
+
+            SetProfileViewBag(user);
+            return View(epvm);
+        }
+
+        //--SADIEN--
+        //POST: Account/EditProfile
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditProfile(EditProfileViewModel epvm)
+        {
+            //always load the user from the database, never from hidden fields the user could change
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+
+            if (ModelState.IsValid == false)
+            {
+                SetProfileViewBag(user);
+                return View(epvm);
+            }
+
+            //Spec: customers may change their name; employees and admins may not (Modify Employee Profile),
+            //so for them the name fields from the form are ignored
+            if (User.IsInRole("Customer"))
+            {
+                user.FirstName = epvm.FirstName;
+                user.LastName = epvm.LastName;
+
+                //middle initial is optional; a blank box removes it
+                if (epvm.MiddleInitial != null)
+                {
+                    user.MiddleInitial = epvm.MiddleInitial.ToUpper();
+                }
+                else
+                {
+                    user.MiddleInitial = null;
+                }
+            }
+
+            //everyone may change address and phone
+            user.Street = epvm.Street;
+            user.City = epvm.City;
+            user.State = epvm.State.ToUpper();
+            user.Zip = epvm.Zip;
+            user.PhoneNumber = CleanPhone(epvm.PhoneNumber);
+
+            //email and birthday are not in the view model, so they can't change here
+
+            //save with the UserManager (Identity slides) and show any errors it returns
+            IdentityResult result = await _userManager.UpdateAsync(user);
+            if (result.Succeeded == false)
+            {
+                foreach (IdentityError error in result.Errors)
+                {
+                    ModelState.AddModelError("", error.Description);
+                }
+                SetProfileViewBag(user);
+                return View(epvm);
+            }
+
+            return RedirectToAction("Index", new { message = "Your profile has been updated." });
+        }
+
+        //--SADIEN--
+        //S3: the read-only facts the Edit Profile page shows next to the form
+        private void SetProfileViewBag(AppUser user)
+        {
+            ViewBag.IsCustomer = User.IsInRole("Customer");
+            ViewBag.Email = user.Email;
+            ViewBag.Birthday = user.Birthday;
+        }
+
+        //--SADIEN--
+        //D19: phone may be typed with formatting; store only the 10 digits, like the seeded users
+        private String CleanPhone(String strPhone)
+        {
+            return strPhone.Replace("(", "").Replace(")", "").Replace("-", "").Replace(".", "").Replace(" ", "");
         }
 
 
