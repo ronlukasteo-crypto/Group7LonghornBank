@@ -145,6 +145,55 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
+        // GET: Transactions/Lookup
+        // Employees and admins find any account by its number (spec: employee transaction search)
+        [Authorize(Roles = "Employee,Admin")]
+        public IActionResult Lookup()
+        {
+            return View();
+        }
+
+        //--LUKAS--
+        // POST: Transactions/Lookup
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Employee,Admin")]
+        public async Task<IActionResult> Lookup(String? accountNumber)
+        {
+            //keep what was typed so the box isn't emptied
+            ViewBag.AccountNumber = accountNumber;
+
+            //nothing typed
+            if (String.IsNullOrWhiteSpace(accountNumber))
+            {
+                ViewBag.ErrorMessage = "Please enter an account number.";
+                return View();
+            }
+
+            //account numbers are 10 digits, nothing else
+            String strNumber = accountNumber.Trim();
+            if (strNumber.Length != 10 || strNumber.All(Char.IsDigit) == false)
+            {
+                ViewBag.ErrorMessage = "An account number is exactly 10 digits (numbers only).";
+                return View();
+            }
+
+            //long because 2,290,000,001 is bigger than the largest int
+            Int64 lngNumber = Int64.Parse(strNumber);
+            Account? account = await _context.Accounts.FirstOrDefaultAsync(a => a.AccountNumber == lngNumber);
+
+            //no account has that number
+            if (account == null)
+            {
+                ViewBag.ErrorMessage = "No account was found with number " + strNumber + ".";
+                return View();
+            }
+
+            //found: go to the account detail page (works for every account type)
+            return RedirectToAction("AccountDetail", new { id = account.AccountID });
+        }
+
+        //--LUKAS--
         // GET: Transactions/Deposit
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> Deposit(int? accountId)
