@@ -1,47 +1,56 @@
-@model IEnumerable<AppUser>
+@model System.Collections.Generic.List<Group7LonghornBank.Models.AppUser>
 
 @{
-    ViewBag.Title = "Customers";
+    ViewData["Title"] = "Customers";
+    string search = ViewBag.Search as string ?? "";
 }
 
-<h2>Customers</h2>
+<h1>Customers</h1>
 
-<p>Displaying @Model.Count() records</p>
+<form asp-action="Index" method="get" class="mb-3">
+    <label for="search" class="form-label">Search by name or email</label>
+    <div class="input-group">
+        <input id="search" name="search" value="@search" class="form-control" />
+        <button type="submit" class="btn btn-primary">Search</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Clear</a>
+    </div>
+</form>
 
-<table class="table">
-    <thead>
-        <tr>
-                <th>@Html.DisplayNameFor(model => model.Email)</th>
-                <th>@Html.DisplayNameFor(model => model.FirstName)</th>
-                <th>@Html.DisplayNameFor(model => model.MiddleInitial)</th>
-                <th>@Html.DisplayNameFor(model => model.LastName)</th>
-                <th>@Html.DisplayNameFor(model => model.Street)</th>
-                <th>@Html.DisplayNameFor(model => model.City)</th>
-                <th>@Html.DisplayNameFor(model => model.State)</th>
-                <th>@Html.DisplayNameFor(model => model.Zip)</th>
-                <th>Phone</th>
-                <th>@Html.DisplayNameFor(model => model.Birthday)</th>
-                <th>@Html.DisplayNameFor(model => model.UserType)</th>
-                <th>@Html.DisplayNameFor(model => model.IsActive)</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var item in Model)
-        {
-            <tr>
-                    <td>@Html.DisplayFor(modelItem => item.Email)</td>
-                    <td>@Html.DisplayFor(modelItem => item.FirstName)</td>
-                    <td>@Html.DisplayFor(modelItem => item.MiddleInitial)</td>
-                    <td>@Html.DisplayFor(modelItem => item.LastName)</td>
-                    <td>@Html.DisplayFor(modelItem => item.Street)</td>
-                    <td>@Html.DisplayFor(modelItem => item.City)</td>
-                    <td>@Html.DisplayFor(modelItem => item.State)</td>
-                    <td>@Html.DisplayFor(modelItem => item.Zip)</td>
-                    <td>@Html.DisplayFor(modelItem => item.PhoneNumber)</td>
-                    <td>@Html.DisplayFor(modelItem => item.Birthday)</td>
-                    <td>@Html.DisplayFor(modelItem => item.UserType)</td>
-                    <td>@Html.DisplayFor(modelItem => item.IsActive)</td>
-            </tr>
-        }
-    </tbody>
-</table>
+@if (Model.Count == 0)
+{
+    <p>No customers match your search.</p>
+}
+else
+{
+    <p>Customers found: @Model.Count</p>
+
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var customer in Model)
+                {
+                    <tr>
+                        <td>@customer.FullName</td>
+                        <td>@customer.Email</td>
+                        <td>@customer.PhoneNumber</td>
+                        <td>@(customer.IsActive ? "Enabled" : "Disabled")</td>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@customer.Id">
+                                View Profile
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

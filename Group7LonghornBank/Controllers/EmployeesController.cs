@@ -1,12 +1,15 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Group7LonghornBank.DAL;
+using Group7LonghornBank.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-using Group7LonghornBank.DAL;
-using Group7LonghornBank.Models;
-
 namespace Group7LonghornBank.Controllers
 {
-    // TODO: restrict to Employee/Admin in a later milestone
+    [Authorize(Roles = "Employee,Admin")]
     public class EmployeesController : Controller
     {
         private readonly AppDbContext _context;
@@ -16,12 +19,21 @@ namespace Group7LonghornBank.Controllers
             _context = context;
         }
 
-        // Read-only list page: Index only, no Create/Edit/Details/Delete for this milestone
+        [HttpGet]
+        public IActionResult Home()
+        {
+            return View();
+        }
+
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Index()
         {
-            List<AppUser> items = await _context.Users.Where(u => u.UserType != UserType.Customer)
-                .OrderBy(u => u.LastName).ThenBy(u => u.FirstName)
+            List<AppUser> items = await _context.Users
+                .Where(user => user.UserType != UserType.Customer)
+                .OrderBy(user => user.LastName)
+                .ThenBy(user => user.FirstName)
                 .ToListAsync();
+
             return View(items);
         }
     }
