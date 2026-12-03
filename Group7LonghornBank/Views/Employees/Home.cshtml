@@ -1,0 +1,17 @@
+@{
+    ViewData["Title"] = "Employee Home";
+}
+
+<h1>Employee Home</h1>
+
+<div class="d-flex flex-wrap gap-2">
+    <a asp-controller="Customers" asp-action="Index" class="btn btn-primary">
+        Customers
+    </a>
+    <a asp-controller="Transactions" asp-action="Lookup" class="btn btn-outline-primary">
+        Find Account
+    </a>
+    <a asp-controller="Account" asp-action="Index" class="btn btn-outline-primary">
+        My Profile
+    </a>
+</div>

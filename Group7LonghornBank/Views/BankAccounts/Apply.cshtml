@@ -1,0 +1,60 @@
+@* --SADIEN-- *@
+@* S4: apply for a checking, savings, IRA, or investment account. Only the type and initial deposit are asked for (spec). *@
+@model ApplyViewModel
+
+@{
+    ViewData["Title"] = "Apply for an Account";
+}
+
+<h1>Apply for an Account</h1>
+<hr />
+
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Apply" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            @* --SADIEN-- *@
+            @* Fixed choices: a plain select (HW1). The investment type is named Stock in the code, so its label says Investment. *@
+            <div class="form-group mb-3">
+                <label asp-for="SelectedType" class="control-label"></label>
+                <select asp-for="SelectedType" class="form-control">
+                    <option value="">Select an account type</option>
+                    <option value="Checking">Checking</option>
+                    <option value="Savings">Savings</option>
+                    <option value="IRA">IRA (Individual Retirement Account)</option>
+                    <option value="Stock">Investment</option>
+                </select>
+                <span asp-validation-for="SelectedType" class="text-danger"></span>
+            </div>
+
+            <div class="form-group mb-3">
+                <label asp-for="InitialDeposit" class="control-label"></label>
+                <input asp-for="InitialDeposit" class="form-control" />
+                <span asp-validation-for="InitialDeposit" class="text-danger"></span>
+            </div>
+
+            @* --SADIEN-- *@
+            @* The rules in plain words, so customers know before they submit *@
+            <ul class="small text-muted">
+                <li>Checking, savings, and IRA accounts need an initial deposit greater than $0. It is optional for investment accounts.</li>
+                <li>Deposits of $5,000 or more must be approved by an admin before they are added to your balance.</li>
+                <li>IRA contributions are limited to $5,000, and only customers age 70 or younger can contribute.</li>
+                <li>You may have only one IRA and one investment account. Investment accounts need admin approval before you can buy stock.</li>
+            </ul>
+
+            <div class="form-group">
+                <input type="submit" value="Apply" class="btn btn-primary" />
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="mt-3">
+    <a asp-controller="BankAccounts" asp-action="Index">Back to My Accounts</a>
+</div>

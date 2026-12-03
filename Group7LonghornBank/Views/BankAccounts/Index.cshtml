@@ -1,39 +1,104 @@
-@model IEnumerable<Account>
+@* --SADIEN-- *@
+@* S5: customer home page (My Accounts). Customers see only the last 4 digits of each account number (D17).
+   Inactive accounts stay visible (D11); a disabled profile can look but not change anything (D12). *@
+@model List<Account>
 
 @{
-    ViewBag.Title = "Accounts";
+    ViewData["Title"] = "My Accounts";
 }
 
-<h2>Accounts</h2>
+<h1>My Accounts</h1>
+<hr />
 
-<p>Displaying @Model.Count() records</p>
+@if (ViewBag.Message != null)
+{
+    <div class="alert alert-success">@ViewBag.Message</div>
+}
 
-<table class="table">
-    <thead>
-        <tr>
-                <th>@Html.DisplayNameFor(model => model.AccountNumber)</th>
-                <th>Owner (email)</th>
-                <th>@Html.DisplayNameFor(model => model.AccountName)</th>
-                <th>@Html.DisplayNameFor(model => model.AccountType)</th>
-                <th>@Html.DisplayNameFor(model => model.Balance)</th>
-                <th>@Html.DisplayNameFor(model => model.ApprovalStatus)</th>
-                <th>Reviewed By</th>
-                <th>@Html.DisplayNameFor(model => model.IsActive)</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var item in Model)
-        {
+@* --SADIEN-- *@
+@* D12: view-only notice for a disabled profile *@
+@if (ViewBag.ProfileDisabled == true)
+{
+    <div class="alert alert-warning">Your profile is disabled. You can view your accounts but can't make changes.</div>
+}
+
+<div class="table-responsive">
+    <table class="table">
+        <thead>
             <tr>
-                    <td>@Html.DisplayFor(modelItem => item.AccountNumber)</td>
-                    <td>@item.User.Email</td>
-                    <td>@Html.DisplayFor(modelItem => item.AccountName)</td>
-                    <td>@Html.DisplayFor(modelItem => item.AccountType)</td>
-                    <td>@Html.DisplayFor(modelItem => item.Balance)</td>
-                    <td>@Html.DisplayFor(modelItem => item.ApprovalStatus)</td>
-                    <td>@item.ReviewedBy?.FullName</td>
-                    <td>@Html.DisplayFor(modelItem => item.IsActive)</td>
+                <th>Account Name</th>
+                <th>Type</th>
+                <th>Account Number</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th></th>
             </tr>
+        </thead>
+        <tbody>
+            @foreach (Account item in Model)
+            {
+                @* --SADIEN-- *@
+                @* Label and status for each row. The investment type is named Stock in the code. *@
+                String strType = item.AccountType.ToString();
+                if (item.AccountType == AccountType.Stock)
+                {
+                    strType = "Investment";
+                }
+
+                String strStatus = item.StatusText;
+                if (item.IsActive && item.ApprovalStatus == ApprovalStatus.Pending)
+                {
+                    strStatus = "Pending approval";
+                }
+                else if (item.IsActive && item.ApprovalStatus == ApprovalStatus.Rejected)
+                {
+                    strStatus = "Application rejected";
+                }
+
+                <tr>
+                    <td>@item.AccountName</td>
+                    <td>@strType</td>
+                    <td>@item.MaskedNumber</td>
+                    <td>@item.Balance.ToString("C")</td>
+                    <td>@strStatus</td>
+                    <td>
+                        @* Details: investment accounts open the portfolio page (Preston), the others the account detail page (Lukas) *@
+                        @if (item.AccountType == AccountType.Stock)
+                        {
+                            <a asp-controller="Portfolio" asp-action="Details" asp-route-id="@item.AccountID" class="btn btn-sm btn-outline-primary m-1">Details</a>
+                        }
+                        else
+                        {
+                            <a asp-controller="Transactions" asp-action="AccountDetail" asp-route-id="@item.AccountID" class="btn btn-sm btn-outline-primary m-1">Details</a>
+                        }
+
+                        @* Change links: never for a disabled profile (D12) or an inactive account (D11).
+                           Deposit/Withdraw also need CanUse (investment accounts must be approved first, D10). *@
+                        @if (ViewBag.ProfileDisabled != true && item.IsActive)
+                        {
+                            @if (item.CanUse)
+                            {
+                                <a asp-controller="Transactions" asp-action="Deposit" asp-route-accountId="@item.AccountID" class="btn btn-sm btn-success m-1">Deposit</a>
+                                <a asp-controller="Transactions" asp-action="Withdraw" asp-route-accountId="@item.AccountID" class="btn btn-sm btn-success m-1">Withdraw</a>
+                            }
+                            <a asp-action="Rename" asp-route-id="@item.AccountID" class="btn btn-sm btn-secondary m-1">Rename</a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* --SADIEN-- *@
+@* Apply buttons (hidden for a disabled profile, D12). "Open an Investment Account" preselects the type with a route value. *@
+@if (ViewBag.ProfileDisabled != true)
+{
+    <div class="mt-3">
+        <a asp-action="Apply" class="btn btn-primary m-1">Apply for Another Account</a>
+        @if (ViewBag.HasInvestment != true)
+        {
+            <a asp-action="Apply" asp-route-type="investment" class="btn btn-outline-primary m-1">Open an Investment Account</a>
         }
-    </tbody>
-</table>
+    </div>
+}

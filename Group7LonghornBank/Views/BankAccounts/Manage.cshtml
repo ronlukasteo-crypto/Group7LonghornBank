@@ -1,0 +1,81 @@
+@* --SADIEN-- *@
+@* S7: admin page listing every account with the FULL account number (D17: employee/admin pages show it).
+   Deactivate/Activate keeps the balance and history intact (D11). *@
+@model List<Account>
+
+@{
+    ViewData["Title"] = "Manage Accounts";
+}
+
+<h1>Manage Accounts</h1>
+<hr />
+
+@if (ViewBag.Message != null)
+{
+    <div class="alert alert-success">@ViewBag.Message</div>
+}
+
+@* --SADIEN-- *@
+@* Search box (Search slides): a GET form, so the search shows in the URL *@
+<form asp-action="Manage" method="get" class="row g-2 mb-3">
+    <div class="col-12 col-md-6">
+        <input type="text" name="search" value="@ViewBag.Search" class="form-control" placeholder="Account number or customer last name" />
+    </div>
+    <div class="col-auto">
+        <input type="submit" value="Search" class="btn btn-primary" />
+        <a asp-action="Manage" class="btn btn-outline-secondary">Show All</a>
+    </div>
+</form>
+
+<p>Displaying @ViewBag.SelectedAccounts of @ViewBag.AllAccounts accounts</p>
+
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Account Number</th>
+                <th>Account Name</th>
+                <th>Type</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (Account item in Model)
+            {
+                @* --SADIEN-- *@
+                @* The investment type is named Stock in the code *@
+                String strType = item.AccountType.ToString();
+                if (item.AccountType == AccountType.Stock)
+                {
+                    strType = "Investment";
+                }
+
+                <tr>
+                    <td>@item.User.FullName</td>
+                    <td>@item.AccountNumber</td>
+                    <td>@item.AccountName</td>
+                    <td>@strType</td>
+                    <td>@item.Balance.ToString("C")</td>
+                    <td>@item.StatusText</td>
+                    <td>
+                        @* POST + anti-forgery token: changing data never happens through a plain link *@
+                        <form asp-action="ToggleActive" asp-route-id="@item.AccountID" method="post">
+                            <input type="hidden" name="search" value="@ViewBag.Search" />
+                            @if (item.IsActive)
+                            {
+                                <input type="submit" value="Deactivate" class="btn btn-sm btn-danger" />
+                            }
+                            else
+                            {
+                                <input type="submit" value="Activate" class="btn btn-sm btn-success" />
+                            }
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

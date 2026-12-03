@@ -117,6 +117,9 @@ namespace Group7LonghornBank.Models
         [Display(Name = "New password")]
         public string NewPassword { get; set; }
 
+        //--SADIEN--
+        //S3: confirm new password is required too (template left it optional)
+        [Required(ErrorMessage = "Please confirm your new password.")]
         [DataType(DataType.Password)]
         [Display(Name = "Confirm new password")]
         [Compare("NewPassword", ErrorMessage = "The new password and confirmation password do not match.")]

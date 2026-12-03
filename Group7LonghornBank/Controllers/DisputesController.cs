@@ -18,27 +18,33 @@ namespace Group7LonghornBank.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IGeminiService _geminiService;
+        private readonly IEmailService _emailService;
 
-        // The team guide reserves status value 1 for Accepted.
-        private const DisputeStatus AcceptedStatus = (DisputeStatus)1;
-
-        public DisputesController(AppDbContext context, IGeminiService geminiService)
+        public DisputesController(
+            AppDbContext context, IGeminiService geminiService, IEmailService emailService)
         {
             _context = context;
             _geminiService = geminiService;
+            _emailService = emailService;
         }
 
-        [Authorize(Roles = "Employee,Admin")]
-        public async Task<IActionResult> Index()
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Index(bool showAll = false)
         {
-            List<Dispute> items = await _context.Disputes
+            IQueryable<Dispute> query = _context.Disputes
+                .AsNoTracking()
                 .Include(dispute => dispute.Transaction)
-                .Include(dispute => dispute.SubmittedBy)
-                .Include(dispute => dispute.ResolvedBy)
-                .OrderBy(dispute => dispute.DisputeID)
-                .ToListAsync();
+                .Include(dispute => dispute.SubmittedBy);
 
-            return View(items);
+            if (!showAll)
+            {
+                query = query.Where(dispute =>
+                    dispute.DisputeStatus == DisputeStatus.Submitted);
+            }
+
+            ViewBag.ShowAll = showAll;
+            return View(await query.OrderBy(dispute => dispute.DisputeID).ToListAsync());
         }
 
         [HttpGet]
@@ -91,10 +97,7 @@ namespace Group7LonghornBank.Controllers
                 return Challenge();
             }
 
-            if (model.CorrectAmount is decimal amount &&
-                (decimal.Round(amount, 2) != amount ||
-                 amount < -9999999999999999.99m ||
-                 amount > 9999999999999999.99m))
+            if (model.CorrectAmount is decimal amount && !FitsMoneyColumn(amount))
             {
                 ModelState.AddModelError(nameof(model.CorrectAmount),
                     "Enter an amount that fits in 16 digits before the decimal and 2 after it.");
@@ -104,8 +107,8 @@ namespace Group7LonghornBank.Controllers
 
             return await strategy.ExecuteAsync<IActionResult>(async () =>
             {
-                // NOT FROM CLASS: Serializable keeps the eligibility check and insert
-                // together when two submissions arrive for the same transaction.
+                // NOT FROM CLASS: Keep the eligibility check and insert together
+                // when two submissions arrive for the same transaction.
                 _context.ChangeTracker.Clear();
                 await using var submission = await _context.Database
                     .BeginTransactionAsync(IsolationLevel.Serializable);
@@ -225,6 +228,223 @@ namespace Group7LonghornBank.Controllers
             return View("Create", model);
         }
 
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Resolve(int id)
+        {
+            var dispute = await _context.Disputes
+                .AsNoTracking()
+                .Include(item => item.Transaction)
+                .FirstOrDefaultAsync(item => item.DisputeID == id);
+
+            if (dispute == null)
+            {
+                return NotFound();
+            }
+
+            if (dispute.DisputeStatus != DisputeStatus.Submitted)
+            {
+                TempData["DisputeMessage"] = "This dispute has already been resolved.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            return View(new DisputeResolveViewModel
+            {
+                DisputeID = dispute.DisputeID,
+                Dispute = dispute
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Resolve(DisputeResolveViewModel model)
+        {
+            string? adminId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (adminId == null)
+            {
+                return Challenge();
+            }
+
+            DisputeStatus? decision = model.Decision switch
+            {
+                "Accept" => DisputeStatus.Accepted,
+                "Reject" => DisputeStatus.Rejected,
+                "Adjust" => DisputeStatus.Adjusted,
+                _ => null
+            };
+
+            if (decision == null && !string.IsNullOrWhiteSpace(model.Decision))
+            {
+                ModelState.AddModelError(nameof(model.Decision),
+                    "Choose Accept, Reject, or Adjust.");
+            }
+
+            if (decision == DisputeStatus.Adjusted &&
+                (model.AdjustedAmount is not decimal amount || !FitsMoneyColumn(amount)))
+            {
+                ModelState.AddModelError(nameof(model.AdjustedAmount),
+                    "Enter an adjusted amount with up to two decimal places.");
+            }
+
+            string? email = null;
+            string? emailBody = null;
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            var result = await strategy.ExecuteAsync<IActionResult>(async () =>
+            {
+                // NOT FROM CLASS: Save the decision and all balance changes
+                // together, including the linked transaction on a transfer.
+                email = null;
+                emailBody = null;
+                _context.ChangeTracker.Clear();
+                await using var resolution = await _context.Database
+                    .BeginTransactionAsync(IsolationLevel.Serializable);
+
+                var dispute = await _context.Disputes
+                    .Include(item => item.SubmittedBy)
+                    .Include(item => item.Transaction)
+                        .ThenInclude(transaction => transaction.Account)
+                    .Include(item => item.Transaction)
+                        .ThenInclude(transaction => transaction.LinkedTransaction)
+                        .ThenInclude(linked => linked!.Account)
+                    .FirstOrDefaultAsync(item => item.DisputeID == model.DisputeID);
+
+                if (dispute == null)
+                {
+                    return NotFound();
+                }
+
+                if (dispute.DisputeStatus != DisputeStatus.Submitted)
+                {
+                    TempData["DisputeMessage"] = "This dispute has already been resolved.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                model.Dispute = dispute;
+
+                if (!ModelState.IsValid || decision == null)
+                {
+                    return View(model);
+                }
+
+                var transaction = dispute.Transaction;
+                bool hasNegativeBalance = false;
+
+                if (decision != DisputeStatus.Rejected)
+                {
+                    bool deactivate = decision == DisputeStatus.Accepted
+                        && dispute.DeleteRequested;
+                    decimal correctedAmount = decision == DisputeStatus.Accepted
+                        ? dispute.CorrectAmount
+                        : model.AdjustedAmount!.Value;
+
+                    bool isTransfer = transaction.TransactionType == TransactionType.Transfer;
+                    var linked = transaction.LinkedTransaction;
+
+                    if (!transaction.IsActive ||
+                        transaction.ApprovalStatus != ApprovalStatus.Approved ||
+                        (isTransfer && (linked == null ||
+                            linked.TransactionID == transaction.TransactionID ||
+                            !linked.IsActive ||
+                            linked.ApprovalStatus != ApprovalStatus.Approved ||
+                            linked.TransactionType != TransactionType.Transfer ||
+                            linked.LinkedTransactionID != transaction.TransactionID ||
+                            linked.SignedAmount != -transaction.SignedAmount)))
+                    {
+                        ModelState.AddModelError(string.Empty,
+                            "The transaction or its linked transfer is no longer eligible for a balance change.");
+                        return View(model);
+                    }
+
+                    // Capture direction before changing Amount because transfers use its sign.
+                    decimal newSignedAmount = transaction.IsMoneyOut
+                        ? -Math.Abs(correctedAmount)
+                        : Math.Abs(correctedAmount);
+
+                    ApplyResolution(transaction, newSignedAmount, deactivate, decision.Value);
+
+                    if (isTransfer && linked != null)
+                    {
+                        ApplyResolution(linked, -newSignedAmount, deactivate, decision.Value);
+                    }
+
+                    hasNegativeBalance = transaction.Account.Balance < 0m ||
+                        (isTransfer && linked != null && linked.Account.Balance < 0m);
+                }
+
+                dispute.DisputeStatus = decision.Value;
+                dispute.AdminComment = model.AdminComment?.Trim();
+                dispute.ResolvedByUserID = adminId;
+
+                await _context.SaveChangesAsync();
+                await resolution.CommitAsync();
+
+                email = dispute.SubmittedBy.Email;
+                emailBody = $"Your dispute for transaction #{dispute.TransactionID} was " +
+                    $"{decision.Value.ToString().ToLowerInvariant()}.";
+
+                if (!string.IsNullOrWhiteSpace(dispute.AdminComment))
+                {
+                    emailBody += $"\n\nAdmin comment: {dispute.AdminComment}";
+                }
+
+                TempData["DisputeMessage"] = $"Dispute #{dispute.DisputeID} resolved.";
+                if (hasNegativeBalance)
+                {
+                    TempData["DisputeWarning"] =
+                        "The resolution left at least one affected account with a negative balance.";
+                }
+
+                return RedirectToAction(nameof(Index));
+            });
+
+            if (!string.IsNullOrWhiteSpace(email) && emailBody != null)
+            {
+                await _emailService.SendEmailAsync(email, "Dispute resolved", emailBody);
+            }
+
+            return result;
+        }
+
+        private static void ApplyResolution(
+            Transaction transaction, decimal newSignedAmount, bool deactivate,
+            DisputeStatus decision)
+        {
+            decimal oldSignedAmount = transaction.SignedAmount;
+            decimal revisedEffect = deactivate ? 0m : newSignedAmount;
+
+            transaction.Account.Balance += revisedEffect - oldSignedAmount;
+
+            if (deactivate)
+            {
+                transaction.IsActive = false;
+            }
+            else
+            {
+                transaction.Amount = newSignedAmount;
+            }
+
+            const string acceptedPrefix = "Dispute Accepted ";
+            const string adjustedPrefix = "Dispute Adjusted ";
+
+            string description = transaction.Description ?? "";
+
+            while (description.StartsWith(acceptedPrefix, StringComparison.Ordinal) ||
+                   description.StartsWith(adjustedPrefix, StringComparison.Ordinal))
+            {
+                int prefixLength = description.StartsWith(acceptedPrefix, StringComparison.Ordinal)
+                    ? acceptedPrefix.Length
+                    : adjustedPrefix.Length;
+                description = description.Substring(prefixLength);
+            }
+
+            transaction.Description = (decision == DisputeStatus.Accepted
+                ? acceptedPrefix
+                : adjustedPrefix) + description;
+        }
+
         private Task<Transaction?> FindCustomerTransactionAsync(
             int transactionId, string userId)
         {
@@ -242,7 +462,14 @@ namespace Group7LonghornBank.Controllers
                 && transaction.ApprovalStatus == ApprovalStatus.Approved
                 && !transaction.Disputes.Any(dispute =>
                     dispute.DisputeStatus == DisputeStatus.Submitted ||
-                    dispute.DisputeStatus == AcceptedStatus);
+                    dispute.DisputeStatus == DisputeStatus.Accepted);
+        }
+
+        private static bool FitsMoneyColumn(decimal amount)
+        {
+            const decimal maximum = 9999999999999999.99m;
+            return amount >= -maximum && amount <= maximum
+                && decimal.Round(amount, 2) == amount;
         }
     }
 }
