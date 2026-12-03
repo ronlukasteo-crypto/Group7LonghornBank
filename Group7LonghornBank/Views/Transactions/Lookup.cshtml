@@ -1,0 +1,26 @@
+@* --LUKAS-- *@
+@{
+    ViewData["Title"] = "Find an Account";
+}
+
+<h2>Find an Account</h2>
+<hr />
+
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Lookup" method="post">
+            <div class="form-group">
+                <label for="accountNumber" class="control-label">Account Number (10 digits)</label>
+                <input type="text" id="accountNumber" name="accountNumber" value="@ViewBag.AccountNumber" class="form-control" maxlength="10" />
+            </div>
+            <div class="form-group mt-3">
+                <input type="submit" value="Find Account" class="btn btn-primary" />
+            </div>
+        </form>
+    </div>
+</div>
