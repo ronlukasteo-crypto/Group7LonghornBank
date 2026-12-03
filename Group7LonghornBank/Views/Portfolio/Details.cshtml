@@ -1,0 +1,163 @@
+@model PortfolioDetailViewModel
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Portfolio Details";
+}
+
+@* --PRESTON-- *@
+<h2>@Model.Portfolio.AccountName</h2>
+<h3>@(Model.Portfolio.IsBalanced ? "BALANCED" : "UNBALANCED")</h3>
+
+@* --PRESTON-- *@
+@if (String.IsNullOrWhiteSpace(ViewBag.Message) == false)
+{
+    <div class="alert alert-success">@ViewBag.Message</div>
+}
+
+@* --PRESTON-- *@
+<dl class="row">
+    <dt class="col-sm-3">Account Number</dt>
+    <dd class="col-sm-9">@(User.IsInRole("Customer") ? Model.Portfolio.MaskedNumber : Model.Portfolio.AccountNumber.ToString())</dd>
+    <dt class="col-sm-3">Status</dt>
+    <dd class="col-sm-9">@Model.Portfolio.StatusText</dd>
+    <dt class="col-sm-3">Approval Status</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Portfolio.ApprovalStatus)</dd>
+    <dt class="col-sm-3">Total Portfolio Value</dt>
+    <dd class="col-sm-9">@(Model.TotalValue.HasValue ? Model.TotalValue.Value.ToString("C") : "Unavailable")</dd>
+    <dt class="col-sm-3">Cash Value</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Portfolio.Balance)</dd>
+    <dt class="col-sm-3">Stock Value</dt>
+    <dd class="col-sm-9">@(Model.StockValue.HasValue ? Model.StockValue.Value.ToString("C") : "Unavailable")</dd>
+    <dt class="col-sm-3">Total Fees Incurred</dt>
+    <dd class="col-sm-9">@Html.DisplayFor(model => model.Portfolio.TotalFees)</dd>
+</dl>
+
+@* --PRESTON-- *@
+@if (Model.StockValue.HasValue == false)
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later.</div>
+}
+
+@* --PRESTON-- *@
+@if (Model.Portfolio.ApprovalStatus == ApprovalStatus.Pending)
+{
+    <div class="alert alert-info">Your investment account is awaiting admin approval.</div>
+}
+
+@* --PRESTON-- *@
+@if (User.IsInRole("Customer") && Model.Portfolio.User.IsActive == false)
+{
+    <div class="alert alert-warning">Your profile is disabled. You can view your accounts but can't make changes.</div>
+}
+
+@* --PRESTON-- *@
+@if (Model.CanTrade)
+{
+    <p>
+        <a asp-action="Buy" asp-route-id="@Model.Portfolio.AccountID" class="btn btn-primary">Buy Stock</a>
+        @if (Model.Holdings.Count > 0)
+        {
+            <a asp-action="Sell" asp-route-id="@Model.Portfolio.AccountID" class="btn btn-secondary">Sell Stock</a>
+        }
+    </p>
+}
+
+@* --PRESTON-- *@
+<h3>Stock Portion</h3>
+@if (Model.Holdings.Count == 0)
+{
+    <p>No stock holdings with remaining shares.</p>
+}
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Stock Name</th>
+                <th>Ticker</th>
+                <th>Type</th>
+                <th>Purchase Date</th>
+                <th>Original Shares</th>
+                <th>Purchase Price</th>
+                <th>Remaining Shares</th>
+                <th>Current Price</th>
+                <th>Market Value</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (StockHolding holding in Model.Holdings)
+            {
+                <tr>
+                    <td>@holding.Stock.StockName</td>
+                    <td>@holding.Stock.Ticker</td>
+                    <td>@holding.Stock.StockType.TypeName</td>
+                    <td>@Html.DisplayFor(modelItem => holding.PurchaseDate)</td>
+                    <td>@holding.SharesPurchased</td>
+                    <td>@Html.DisplayFor(modelItem => holding.PurchasePrice)</td>
+                    <td>@holding.SharesRemaining</td>
+                    @if (Model.Quotes.ContainsKey(holding.Stock.Ticker))
+                    {
+                        <td>
+                            @Model.Quotes[holding.Stock.Ticker].Price.ToString("C")
+                            <small class="d-block">@Model.Quotes[holding.Stock.Ticker].Source — as of @Model.Quotes[holding.Stock.Ticker].RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+                        </td>
+                        <td>@((holding.SharesRemaining * Model.Quotes[holding.Stock.Ticker].Price).ToString("C"))</td>
+                    }
+                    else
+                    {
+                        <td>Unavailable</td>
+                        <td>Unavailable</td>
+                    }
+                    <td>
+                        <a asp-action="LotDetails" asp-route-id="@holding.StockHoldingID">Details</a>
+                        @if (Model.CanTrade)
+                        {
+                            <a asp-action="Sell" asp-route-id="@Model.Portfolio.AccountID">Sell</a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* --PRESTON-- *@
+<h3>Cash Portion</h3>
+<p>Available cash: @Model.Portfolio.Balance.ToString("C"). Pending deposits are not included in available cash.</p>
+<p>Showing the @Model.RecentCashTransactions.Count most recent active cash transactions (up to 10).</p>
+@if (Model.RecentCashTransactions.Count == 0)
+{
+    <p>No cash transactions have been recorded.</p>
+}
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Transaction Number</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Approval Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (Transaction transaction in Model.RecentCashTransactions)
+            {
+                <tr>
+                    <td><a asp-controller="Transactions" asp-action="Details" asp-route-id="@transaction.TransactionID">@transaction.TransactionID - View</a></td>
+                    <td>@Html.DisplayFor(modelItem => transaction.TransactionDate)</td>
+                    <td>@Html.DisplayFor(modelItem => transaction.TransactionType)</td>
+                    <td>@transaction.SignedAmount.ToString("C")</td>
+                    <td>@Html.DisplayFor(modelItem => transaction.ApprovalStatus)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<p><a asp-controller="Transactions" asp-action="AccountDetail" asp-route-id="@Model.Portfolio.AccountID" class="btn btn-secondary">All Cash Transactions</a></p>
+
+@* --PRESTON-- *@
+@if (User.IsInRole("Customer"))
+{
+    <a asp-controller="BankAccounts" asp-action="Index">Back to My Accounts</a>
+}
