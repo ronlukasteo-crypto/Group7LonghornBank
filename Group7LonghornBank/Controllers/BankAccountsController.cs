@@ -61,6 +61,93 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--SADIEN--
+        // GET: BankAccounts/Rename/5
+        //S6: rename one of my own active accounts
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Rename(int? id)
+        {
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please choose an account to rename." });
+            }
+
+            //ownership check: the account must exist AND belong to the logged-in customer
+            Account account = await _context.Accounts
+                                    .FirstOrDefaultAsync(a => a.AccountID == id && a.User.UserName == User.Identity.Name);
+
+            String strError = await CheckCanRenameAsync(account);
+            if (strError != "")
+            {
+                return View("Error", new String[] { strError });
+            }
+
+            //map the domain model to the view model
+            RenameAccountViewModel ravm = new RenameAccountViewModel();
+            ravm.AccountID = account.AccountID;
+            ravm.AccountName = account.AccountName;
+
+            ViewBag.MaskedNumber = account.MaskedNumber;
+            return View(ravm);
+        }
+
+        //--SADIEN--
+        // POST: BankAccounts/Rename
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Rename(RenameAccountViewModel ravm)
+        {
+            //the AccountID came from a hidden field, so check ownership and the rules again
+            Account account = await _context.Accounts
+                                    .FirstOrDefaultAsync(a => a.AccountID == ravm.AccountID && a.User.UserName == User.Identity.Name);
+
+            String strError = await CheckCanRenameAsync(account);
+            if (strError != "")
+            {
+                return View("Error", new String[] { strError });
+            }
+
+            //missing or too-long name: show the form again with the messages
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.MaskedNumber = account.MaskedNumber;
+                return View(ravm);
+            }
+
+            //only the name changes; the account number is never touched
+            account.AccountName = ravm.AccountName.Trim();
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction("Index", new { message = "Your account " + account.MaskedNumber + " is now named \"" + account.AccountName + "\"." });
+        }
+
+        //--SADIEN--
+        //S6: returns "" if this account may be renamed by the logged-in customer, otherwise the reason it can't
+        private async Task<String> CheckCanRenameAsync(Account account)
+        {
+            //not found, or someone else's account (we don't say which, so account IDs can't be probed)
+            if (account == null)
+            {
+                return "That account was not found or does not belong to you.";
+            }
+
+            //D12: a disabled profile is view-only
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+            if (user.IsActive == false)
+            {
+                return "Your profile is disabled, so you can't rename accounts. Please contact the bank.";
+            }
+
+            //D11: an inactive account can't be renamed
+            if (account.IsActive == false)
+            {
+                return "This account is inactive, so it can't be renamed.";
+            }
+
+            return "";
+        }
+
+        //--SADIEN--
         //Spec: true if the customer has an account in any status (used for the "must apply first" gate)
         private async Task<Boolean> HasAnyAccountAsync(String strUserName)
         {
