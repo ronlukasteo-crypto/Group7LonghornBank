@@ -1,28 +1,315 @@
+//Name: Sadien Hirzallah
+//Date: 12/03/2026
+//Description: Customer bank accounts: apply for an account, My Accounts, rename, and admin activate/deactivate (Longhorn Bank, Team 7)
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 using Group7LonghornBank.DAL;
 using Group7LonghornBank.Models;
+using Group7LonghornBank.Services;
 
 namespace Group7LonghornBank.Controllers
 {
-    // TODO: restrict to Employee/Admin in a later milestone
     public class BankAccountsController : Controller
     {
         private readonly AppDbContext _context;
 
-        public BankAccountsController(AppDbContext context)
+        //--SADIEN--
+        //S4: UserManager finds the logged-in customer; the email service (Heidi, H0) sends the D15 email
+        private readonly UserManager<AppUser> _userManager;
+        private readonly IEmailService _emailService;
+
+        public BankAccountsController(AppDbContext context, UserManager<AppUser> userManager, IEmailService emailService)
         {
             _context = context;
+            _userManager = userManager;
+            _emailService = emailService;
         }
 
         // Read-only list page: Index only, no Create/Edit/Details/Delete for this milestone
+        // (S5 replaces this with the customer's My Accounts page)
         public async Task<IActionResult> Index()
         {
             List<Account> items = await _context.Accounts.Include(a => a.User).Include(a => a.ReviewedBy)
                 .OrderBy(a => a.AccountNumber)
                 .ToListAsync();
             return View(items);
+        }
+
+        //--SADIEN--
+        // GET: BankAccounts/Apply
+        //S4: type is an optional route value that preselects the account type ("Open an Investment Account" on S5)
+        [Authorize(Roles = "Customer")]
+        public IActionResult Apply(String type)
+        {
+            ApplyViewModel avm = new ApplyViewModel();
+
+            //turn the route value into an account type (the investment type is called Stock in the code)
+            if (type != null)
+            {
+                switch (type.ToLower())
+                {
+                    case "checking":
+                        avm.SelectedType = AccountType.Checking;
+                        break;
+                    case "savings":
+                        avm.SelectedType = AccountType.Savings;
+                        break;
+                    case "ira":
+                        avm.SelectedType = AccountType.IRA;
+                        break;
+                    case "investment":
+                    case "stock":
+                        avm.SelectedType = AccountType.Stock;
+                        break;
+                }
+            }
+
+            return View(avm);
+        }
+
+        //--SADIEN--
+        // POST: BankAccounts/Apply
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Apply(ApplyViewModel avm)
+        {
+            //data annotation problems (no type chosen, negative deposit)
+            if (ModelState.IsValid == false)
+            {
+                return View(avm);
+            }
+
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+
+            //D12: a disabled profile is view-only, so it can't apply for new accounts
+            if (user.IsActive == false)
+            {
+                ViewBag.ErrorMessage = "Your profile is disabled, so you can't apply for new accounts. Please contact the bank.";
+                return View(avm);
+            }
+
+            //every rule below is checked before anything is added (CLAUDE.md 4.13)
+            String strError = await CheckApplicationAsync(avm, user);
+            if (strError != "")
+            {
+                ViewBag.ErrorMessage = strError;
+                return View(avm);
+            }
+
+            //D5: the initial deposit counts toward the $5,000 IRA limit. A new IRA has no contributions yet,
+            //so the room left is the whole limit. Over it -> show the three choices; nothing is saved yet.
+            if (avm.SelectedType == AccountType.IRA && avm.InitialDeposit > Account.IRA_CONTRIBUTION_LIMIT)
+            {
+                return View("IraOverLimit", avm);
+            }
+
+            return await CreateAccountAsync(avm, user);
+        }
+
+        //--SADIEN--
+        // POST: BankAccounts/ConfirmIraOption
+        //D5 choice 1 on the IraOverLimit page: "set my initial deposit to the $5,000 limit". (Choice 2, edit the
+        //amount, goes back to Apply; choice 3, cancel, saves nothing.) Hidden fields can be changed, so every rule
+        //is checked again here before anything is saved.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> ConfirmIraOption(ApplyViewModel avm)
+        {
+            //this page only handles IRAs; anything else goes back to the normal form
+            if (ModelState.IsValid == false || avm.SelectedType != AccountType.IRA)
+            {
+                return RedirectToAction("Apply");
+            }
+
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+
+            //D12: a disabled profile can't apply
+            if (user.IsActive == false)
+            {
+                ViewBag.ErrorMessage = "Your profile is disabled, so you can't apply for new accounts. Please contact the bank.";
+                return View("Apply", avm);
+            }
+
+            //the customer chose the remaining room, which for a brand-new IRA is the whole $5,000 limit
+            avm.InitialDeposit = Account.IRA_CONTRIBUTION_LIMIT;
+
+            String strError = await CheckApplicationAsync(avm, user);
+            if (strError != "")
+            {
+                ViewBag.ErrorMessage = strError;
+                return View("Apply", avm);
+            }
+
+            return await CreateAccountAsync(avm, user);
+        }
+
+        //--SADIEN--
+        //S4: every application rule except the IRA $5,000 limit (D4, D10, D26). Returns "" when everything passes,
+        //otherwise the message to show. Apply and ConfirmIraOption both call this, so the rules live in one place.
+        private async Task<String> CheckApplicationAsync(ApplyViewModel avm, AppUser user)
+        {
+            AccountType accountType = avm.SelectedType.Value;
+
+            //D10: one IRA per customer (any status)
+            if (accountType == AccountType.IRA)
+            {
+                Boolean bolHasIra = await _context.Accounts.AnyAsync(a => a.UserID == user.Id && a.AccountType == AccountType.IRA);
+                if (bolHasIra)
+                {
+                    return "You already have an IRA. Each customer may have only one IRA.";
+                }
+            }
+
+            //D10: one investment account per customer; a rejected application doesn't count
+            if (accountType == AccountType.Stock)
+            {
+                Boolean bolHasInvestment = await _context.Accounts.AnyAsync(a => a.UserID == user.Id
+                                                                              && a.AccountType == AccountType.Stock
+                                                                              && a.ApprovalStatus != ApprovalStatus.Rejected);
+                if (bolHasInvestment)
+                {
+                    return "You already have an investment account (or an application waiting for approval). Each customer may have only one.";
+                }
+            }
+
+            //D26: checking, savings, and IRA need an initial deposit greater than $0; investment may be blank or $0
+            if (accountType != AccountType.Stock)
+            {
+                if (avm.InitialDeposit == null || avm.InitialDeposit <= 0)
+                {
+                    return "Please enter an initial deposit greater than $0.00.";
+                }
+            }
+
+            //money has cents only; a third decimal place would be rounded away silently
+            if (avm.InitialDeposit != null && Math.Round(avm.InitialDeposit.Value, 2) != avm.InitialDeposit.Value)
+            {
+                return "Please enter an amount with at most two decimal places.";
+            }
+
+            //D4: only customers age 70 or younger can contribute to an IRA, and an IRA needs an initial deposit
+            if (accountType == AccountType.IRA && user.CanContributeToIra == false)
+            {
+                return "Customers older than " + AppUser.IRA_MAX_CONTRIBUTION_AGE + " can't contribute to an IRA, so you can't open one with an initial deposit.";
+            }
+
+            return "";
+        }
+
+        //--SADIEN--
+        //S4: builds the account (and its initial deposit), saves both with ONE SaveChangesAsync (CLAUDE.md 4.13),
+        //emails the customer (D15), and shows the confirmation. Only call this after every rule has passed.
+        private async Task<IActionResult> CreateAccountAsync(ApplyViewModel avm, AppUser user)
+        {
+            AccountType accountType = avm.SelectedType.Value;
+
+            //a blank initial deposit (allowed only for investment accounts, D26) means $0
+            Decimal decDeposit = 0m;
+            if (avm.InitialDeposit != null)
+            {
+                decDeposit = avm.InitialDeposit.Value;
+            }
+
+            //the new account: next number, default name (D25), balance starts at $0 and grows only through
+            //an approved deposit below (D1)
+            Account account = new Account();
+            account.AccountNumber = await GetNextAccountNumberAsync();
+            account.AccountType = accountType;
+            account.AccountName = account.DefaultName;
+            account.Balance = 0m;
+            account.IsActive = true;
+            account.User = user;
+
+            //D10: investment accounts wait for admin approval; the other types need no approval (null, like the seed)
+            if (accountType == AccountType.Stock)
+            {
+                account.ApprovalStatus = ApprovalStatus.Pending;
+            }
+            else
+            {
+                account.ApprovalStatus = null;
+            }
+
+            _context.Accounts.Add(account);
+
+            //the initial deposit is a normal Deposit transaction "from an outside source" (D26)
+            Boolean bolDepositPending = false;
+            if (decDeposit > 0)
+            {
+                Transaction deposit = new Transaction();
+                deposit.Account = account;
+                deposit.Amount = decDeposit;
+                deposit.TransactionDate = DateTime.Today;
+                deposit.TransactionType = TransactionType.Deposit;
+                deposit.Description = "Initial deposit";
+                deposit.IsActive = true;
+
+                //D1: $5,000 or more waits for an admin; the balance changes only when it is approved
+                if (decDeposit >= Account.LARGE_DEPOSIT_LIMIT)
+                {
+                    deposit.ApprovalStatus = ApprovalStatus.Pending;
+                    bolDepositPending = true;
+                }
+                else
+                {
+                    deposit.ApprovalStatus = ApprovalStatus.Approved;
+                    account.Balance = account.Balance + decDeposit;
+                }
+
+                _context.Transactions.Add(deposit);
+            }
+
+            //one save for the account and its deposit: both are saved or neither is
+            await _context.SaveChangesAsync();
+
+            //the confirmation lines (shown on the Success page and repeated in the email)
+            List<String> messages = new List<String>();
+            String strTypeName = accountType.ToString();
+            if (accountType == AccountType.Stock)
+            {
+                strTypeName = "Investment";
+            }
+            messages.Add("Your new " + strTypeName + " account \"" + account.AccountName + "\" (" + account.MaskedNumber + ") has been created.");
+
+            if (decDeposit > 0 && bolDepositPending)
+            {
+                messages.Add("Your initial deposit of " + decDeposit.ToString("C") + " is pending admin approval. It will be added to your balance once it is approved.");
+            }
+            else if (decDeposit > 0)
+            {
+                messages.Add("Your initial deposit of " + decDeposit.ToString("C") + " has been added. Your balance is " + account.Balance.ToString("C") + ".");
+            }
+
+            if (accountType == AccountType.Stock)
+            {
+                messages.Add("Your investment account is awaiting admin approval before you can buy stock.");
+            }
+
+            //D15: email for every successful application (the service adds "Team 7: " and never throws)
+            String strBody = "Hello " + user.FirstName + ",\n\n" + String.Join("\n", messages) + "\n\nThank you for banking with Longhorn Bank & Trust.";
+            await _emailService.SendEmailAsync(user.Email, "Your new Longhorn account", strBody);
+
+            return View("Success", messages.ToArray());
+        }
+
+        //--SADIEN--
+        //Spec: account numbers start at 2290000001; each new one is the highest existing number + 1
+        private async Task<Int64> GetNextAccountNumberAsync()
+        {
+            //Max() fails on an empty table, so check first
+            if (await _context.Accounts.AnyAsync() == false)
+            {
+                return Account.FIRST_ACCOUNT_NUMBER;
+            }
+
+            Int64 lngHighest = await _context.Accounts.MaxAsync(a => a.AccountNumber);
+            return lngHighest + 1;
         }
     }
 }
