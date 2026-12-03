@@ -1,0 +1,45 @@
+@* --LUKAS-- *@
+@model TransferViewModel
+
+@{
+    ViewData["Title"] = "IRA Contribution Limit";
+    Decimal decRemaining = Model.IraRemaining;
+    //built here because quotes inside an HTML attribute confuse Razor
+    String strRemaining = decRemaining.ToString("0.00");
+    String strButtonText = "Transfer " + decRemaining.ToString("C") + " instead";
+}
+
+<h2>IRA Contribution Limit</h2>
+<hr />
+
+<div class="alert alert-danger">
+    A transfer of @Model.Amount!.Value.ToString("C") into @Model.ToText would go over the $5,000 IRA contribution limit.
+    @if (decRemaining > 0)
+    {
+        <span>You can still contribute @decRemaining.ToString("C").</span>
+    }
+    else
+    {
+        <span>You have no contribution room left.</span>
+    }
+</div>
+
+<p>What would you like to do?</p>
+
+@* choice 1: transfer only what is left; offered only when there is room. The form posts back to Transfer, which re-checks every rule *@
+@if (decRemaining > 0)
+{
+    <form asp-action="Transfer" method="post" class="mb-3">
+        <input type="hidden" asp-for="FromAccountID" />
+        <input type="hidden" asp-for="ToAccountID" />
+        <input type="hidden" name="Amount" value="@strRemaining" />
+        <input type="hidden" asp-for="TransactionDate" />
+        <input type="hidden" asp-for="Comments" />
+        <input type="hidden" asp-for="FeeOption" />
+        <input type="submit" value="@strButtonText" class="btn btn-primary" />
+    </form>
+}
+
+@* choice 2: go back to the form and type a different amount; choice 3: cancel and save nothing *@
+<a asp-action="Transfer" asp-route-fromAccountId="@Model.FromAccountID" asp-route-toAccountId="@Model.ToAccountID" class="btn btn-secondary">Edit the amount</a>
+<a asp-action="AccountDetail" asp-route-id="@Model.FromAccountID" class="btn btn-outline-secondary">Cancel</a>

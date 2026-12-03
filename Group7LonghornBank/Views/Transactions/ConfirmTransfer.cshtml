@@ -1,0 +1,56 @@
+@* --LUKAS-- *@
+@model TransferViewModel
+
+@{
+    ViewData["Title"] = "Confirm Transfer";
+}
+
+<h2>Confirm Transfer</h2>
+<hr />
+
+<p>Please review this transfer. Nothing happens until you confirm.</p>
+
+<dl class="row">
+    <dt class="col-sm-3">From</dt>
+    <dd class="col-sm-9">@Model.FromText</dd>
+
+    <dt class="col-sm-3">To</dt>
+    <dd class="col-sm-9">@Model.ToText</dd>
+
+    <dt class="col-sm-3">Amount</dt>
+    <dd class="col-sm-9">@Model.Amount!.Value.ToString("C")</dd>
+
+    @if (Model.Fee > 0)
+    {
+        <dt class="col-sm-3">Unqualified IRA fee</dt>
+        <dd class="col-sm-9">@Model.Fee.ToString("C")</dd>
+
+        <dt class="col-sm-3">The other account receives</dt>
+        <dd class="col-sm-9">@Model.Received.ToString("C")</dd>
+    }
+
+    <dt class="col-sm-3">Total deducted from the From account</dt>
+    <dd class="col-sm-9">@Model.TotalOut.ToString("C")</dd>
+
+    <dt class="col-sm-3">Date</dt>
+    <dd class="col-sm-9">@Model.TransactionDate.ToString("MM/dd/yyyy")</dd>
+
+    <dt class="col-sm-3">From balance after</dt>
+    <dd class="col-sm-9">@Model.FromBalanceAfter.ToString("C")</dd>
+
+    <dt class="col-sm-3">To balance after</dt>
+    <dd class="col-sm-9">@Model.ToBalanceAfter.ToString("C")</dd>
+</dl>
+
+@* the values travel in hidden fields; ConfirmTransfer checks every rule again before saving (4.11) *@
+<form asp-action="ConfirmTransfer" method="post" onsubmit="document.getElementById('btnConfirm').disabled = true;">
+    <input type="hidden" asp-for="FromAccountID" />
+    <input type="hidden" asp-for="ToAccountID" />
+    <input type="hidden" asp-for="Amount" />
+    <input type="hidden" asp-for="TransactionDate" />
+    <input type="hidden" asp-for="Comments" />
+    <input type="hidden" asp-for="FeeOption" />
+
+    <input type="submit" id="btnConfirm" value="Confirm Transfer" class="btn btn-success" />
+    <a asp-action="Transfer" asp-route-fromAccountId="@Model.FromAccountID" asp-route-toAccountId="@Model.ToAccountID" asp-route-amount="@Model.Amount" class="btn btn-secondary">Cancel</a>
+</form>

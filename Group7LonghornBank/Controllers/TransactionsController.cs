@@ -465,6 +465,334 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
+        // GET: Transactions/Transfer
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Transfer(int? fromAccountId, int? toAccountId, Decimal? amount)
+        {
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make transfers. Please contact the bank." });
+            }
+
+            //spec: a customer with no banking product must apply for one first
+            if (await HasAnyAccountAsync(User.Identity!.Name!) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
+            TransferViewModel tvm = new TransferViewModel();
+
+            //Spec: the date defaults to today
+            tvm.TransactionDate = DateTime.Today;
+
+            //optional route values prefill the form (links from account pages and the AI features)
+            tvm.FromAccountID = fromAccountId;
+            tvm.ToAccountID = toAccountId;
+            tvm.Amount = amount;
+
+            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            return View(tvm);
+        }
+
+        //--LUKAS--
+        // POST: Transactions/Transfer
+        // Checks every rule; if all pass, shows the confirmation page (nothing is saved yet, 4.11)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Transfer(TransferViewModel tvm)
+        {
+            //data annotation problems (missing amount, bad date, etc.)
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(tvm);
+            }
+
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make transfers. Please contact the bank." });
+            }
+
+            //both accounts must exist and belong to this customer (posted IDs could have been changed)
+            Account? fromAccount = await GetOwnedAccountWithTransactionsAsync(tvm.FromAccountID!.Value);
+            Account? toAccount = await GetOwnedAccountWithTransactionsAsync(tvm.ToAccountID!.Value);
+            if (fromAccount == null || toAccount == null)
+            {
+                return View("Error", new String[] { "One of those accounts was not found or does not belong to you." });
+            }
+
+            String? strError = CheckTransferRules(tvm, user, fromAccount, toAccount);
+            if (strError != null)
+            {
+                return await TransferRuleFailedAsync(tvm, user, fromAccount, toAccount, strError);
+            }
+
+            //every rule passed: show the confirmation page with the details (nothing is saved until the customer confirms)
+            return View("ConfirmTransfer", tvm);
+        }
+
+        //--LUKAS--
+        // POST: Transactions/ConfirmTransfer
+        // The customer pressed Confirm. Re-check every rule (hidden fields can be edited and balances may have
+        // changed), then save both halves of the transfer together (4.11, 4.13).
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> ConfirmTransfer(TransferViewModel tvm)
+        {
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View("Transfer", tvm);
+            }
+
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make transfers. Please contact the bank." });
+            }
+
+            Account? fromAccount = await GetOwnedAccountWithTransactionsAsync(tvm.FromAccountID!.Value);
+            Account? toAccount = await GetOwnedAccountWithTransactionsAsync(tvm.ToAccountID!.Value);
+            if (fromAccount == null || toAccount == null)
+            {
+                return View("Error", new String[] { "One of those accounts was not found or does not belong to you." });
+            }
+
+            //same checks as the first step; this also recalculates the fee, total out, and balances after
+            String? strError = CheckTransferRules(tvm, user, fromAccount, toAccount);
+            if (strError != null)
+            {
+                return await TransferRuleFailedAsync(tvm, user, fromAccount, toAccount, strError);
+            }
+
+            //D22: two Transfer transactions, one on each account, and an IRA fee if there is one.
+            //Money out is stored negative and money in positive, like the seeded transfers. Descriptions use the full
+            //account numbers exactly as the spec words them (D17, D21).
+            Transaction outgoing = new Transaction();
+            outgoing.Account = fromAccount;
+            outgoing.Amount = -tvm.Received;
+            outgoing.TransactionDate = tvm.TransactionDate;
+            outgoing.TransactionType = TransactionType.Transfer;
+            outgoing.Description = "Transfer to " + toAccount.AccountNumber;
+            outgoing.Comments = tvm.Comments;
+            outgoing.ApprovalStatus = ApprovalStatus.Approved;
+            outgoing.IsActive = true;
+
+            Transaction incoming = new Transaction();
+            incoming.Account = toAccount;
+            incoming.Amount = tvm.Received;
+            incoming.TransactionDate = tvm.TransactionDate;
+            incoming.TransactionType = TransactionType.Transfer;
+            incoming.Description = "Transfer from " + fromAccount.AccountNumber;
+            incoming.Comments = tvm.Comments;
+            incoming.ApprovalStatus = ApprovalStatus.Approved;
+            incoming.IsActive = true;
+
+            _context.Transactions.Add(outgoing);
+            _context.Transactions.Add(incoming);
+
+            //D6: the unqualified IRA fee is its own Fee transaction on the From account
+            if (tvm.Fee > 0)
+            {
+                Transaction fee = new Transaction();
+                fee.Account = fromAccount;
+                fee.Amount = -tvm.Fee;
+                fee.TransactionDate = tvm.TransactionDate;
+                fee.TransactionType = TransactionType.Fee;
+                fee.Description = Account.IRA_FEE_DESCRIPTION;
+                fee.ApprovalStatus = ApprovalStatus.Approved;
+                fee.IsActive = true;
+                _context.Transactions.Add(fee);
+            }
+
+            fromAccount.Balance -= tvm.TotalOut;
+            toAccount.Balance += tvm.Received;
+
+            // NOT FROM CLASS: the two halves of a transfer point at each other, so they need two saves.
+            // A database transaction makes the two saves all-or-nothing (CLAUDE.md 4.13).
+            using (var dbTransaction = await _context.Database.BeginTransactionAsync())
+            {
+                //first save gives both transactions their IDs
+                await _context.SaveChangesAsync();
+
+                //now link each half to the other
+                outgoing.LinkedTransactionID = incoming.TransactionID;
+                incoming.LinkedTransactionID = outgoing.TransactionID;
+                await _context.SaveChangesAsync();
+
+                await dbTransaction.CommitAsync();
+            }
+
+            //confirmation with both accounts and their new balances
+            List<String> messages = new List<String>();
+            messages.Add("Transferred " + tvm.Received.ToString("C") + " from " + fromAccount.AccountName + " (" + fromAccount.MaskedNumber + ") to " + toAccount.AccountName + " (" + toAccount.MaskedNumber + ").");
+            if (tvm.Fee > 0)
+            {
+                messages.Add("Fee: " + tvm.Fee.ToString("C") + " (" + Account.IRA_FEE_DESCRIPTION + ").");
+            }
+            messages.Add(fromAccount.AccountName + " new balance: " + fromAccount.Balance.ToString("C"));
+            messages.Add(toAccount.AccountName + " new balance: " + toAccount.Balance.ToString("C"));
+            return View("Success", messages.ToArray());
+        }
+
+        //--LUKAS--
+        //what to do when a transfer rule fails: the IRA over-limit choices page (D5), an insufficient-funds email (D2),
+        //or the form again with the message. Nothing has been saved in any of these cases.
+        private async Task<IActionResult> TransferRuleFailedAsync(TransferViewModel tvm, AppUser user, Account fromAccount, Account toAccount, String strError)
+        {
+            //D5: over the IRA limit -> set to remaining / edit / cancel
+            if (tvm.OverIraLimit)
+            {
+                return View("TransferIraOverLimit", tvm);
+            }
+
+            //D2: overdraft = rejection; email the customer and save nothing
+            if (tvm.Overdrawn)
+            {
+                await SendInsufficientFundsEmailAsync(user, fromAccount, tvm.TotalOut, "You tried to transfer " + tvm.Amount!.Value.ToString("C") + " to " + toAccount.MaskedNumber + ".");
+            }
+
+            return await TransferFormWithErrorAsync(tvm, strError);
+        }
+
+        //--LUKAS--
+        //checks every transfer rule and fills in the calculated fields on tvm (received, fee, total out, balances after).
+        //Returns an error message, or null when the transfer is allowed. Used by Transfer and again by ConfirmTransfer,
+        //because hidden fields on the confirmation page can be edited and balances can change in between.
+        private String? CheckTransferRules(TransferViewModel tvm, AppUser user, Account fromAccount, Account toAccount)
+        {
+            Decimal decAmount = tvm.Amount!.Value;
+
+            //text for the confirmation page (masked numbers, D17)
+            tvm.FromText = fromAccount.AccountName + " (" + fromAccount.MaskedNumber + ")";
+            tvm.ToText = toAccount.AccountName + " (" + toAccount.MaskedNumber + ")";
+
+            //D22: transfers are between two different accounts
+            if (fromAccount.AccountID == toAccount.AccountID)
+            {
+                return "Please choose two different accounts.";
+            }
+
+            //D10 + D11: both accounts must be active, and investment accounts approved
+            if (fromAccount.CanUse == false || toAccount.CanUse == false)
+            {
+                return "Both accounts must be active and available for transfers (an account is inactive or still awaiting approval).";
+            }
+
+            //Spec: transfers cannot be negative or zero
+            if (decAmount <= 0)
+            {
+                return "Transfers must be greater than $0.00.";
+            }
+
+            //money has cents only; a third decimal place would be rounded away silently
+            if (Math.Round(decAmount, 2) != decAmount)
+            {
+                return "Please enter an amount with at most two decimal places.";
+            }
+
+            //start with no fee: the To account receives the amount and the From account loses the amount
+            tvm.Received = decAmount;
+            tvm.Fee = 0m;
+            tvm.TotalOut = decAmount;
+
+            //D6: transferring OUT of an IRA is a distribution; age 65 or older is qualified (no fee, no cap)
+            if (fromAccount.AccountType == AccountType.IRA && user.IsQualifiedForIraDistribution == false)
+            {
+                if (decAmount > Account.IRA_UNQUALIFIED_MAX)
+                {
+                    return "Unqualified IRA distributions are limited to " + Account.IRA_UNQUALIFIED_MAX.ToString("C") + ".";
+                }
+
+                //the customer must actively choose how the $30 fee is handled (no default)
+                if (tvm.FeeOption == null)
+                {
+                    return "An unqualified IRA distribution has a " + Account.IRA_UNQUALIFIED_FEE.ToString("C") + " fee. Please choose how to pay it.";
+                }
+
+                tvm.Fee = Account.IRA_UNQUALIFIED_FEE;
+
+                if (tvm.FeeOption == FeeOption.AddFeeOnTop)
+                {
+                    //the To account receives the amount; the From account loses amount + fee
+                    tvm.Received = decAmount;
+                    tvm.TotalOut = decAmount + tvm.Fee;
+                }
+                else
+                {
+                    //fee comes out of the amount: the To account receives amount - fee, the From account loses the amount
+                    if (decAmount <= tvm.Fee)
+                    {
+                        return "The amount must be more than the " + tvm.Fee.ToString("C") + " fee.";
+                    }
+                    tvm.Received = decAmount - tvm.Fee;
+                    tvm.TotalOut = decAmount;
+                }
+            }
+
+            //transferring INTO an IRA is a contribution (D4, OD2, D5)
+            if (toAccount.AccountType == AccountType.IRA)
+            {
+                if (user.CanContributeToIra == false)
+                {
+                    return "Customers older than " + AppUser.IRA_MAX_CONTRIBUTION_AGE + " cannot contribute to an IRA.";
+                }
+
+                //OD2: an IRA contribution must be dated today or later
+                if (tvm.TransactionDate.Date < DateTime.Today)
+                {
+                    return "IRA contributions must be dated today or later.";
+                }
+
+                //D5: the $5,000 limit counts Approved and Pending contributions
+                if (tvm.Received > toAccount.RemainingIraContribution)
+                {
+                    tvm.OverIraLimit = true;
+                    tvm.IraRemaining = toAccount.RemainingIraContribution;
+                    return "This transfer is over your IRA contribution limit. You can still contribute " + toAccount.RemainingIraContribution.ToString("C") + ".";
+                }
+            }
+
+            //D2: overdraft = rejection (the fee counts toward the total out)
+            if (fromAccount.WouldOverdraw(tvm.TotalOut))
+            {
+                tvm.Overdrawn = true;
+                return "Insufficient funds: this transfer would take " + fromAccount.AccountName + " below $0.00. Nothing was changed, and we emailed you the details.";
+            }
+
+            //balances after, for the confirmation page
+            tvm.FromBalanceAfter = fromAccount.Balance - tvm.TotalOut;
+            tvm.ToBalanceAfter = toAccount.Balance + tvm.Received;
+
+            return null;
+        }
+
+        //--LUKAS--
+        //loads one of the logged-in customer's accounts with its transactions (needed for the IRA contribution total); null if not theirs
+        private async Task<Account?> GetOwnedAccountWithTransactionsAsync(Int32 intAccountID)
+        {
+            return await _context.Accounts
+                            .Include(a => a.Transactions)
+                            .FirstOrDefaultAsync(a => a.AccountID == intAccountID && a.User.UserName == User.Identity!.Name);
+        }
+
+        //--LUKAS--
+        //shows the transfer form again with a business-rule message; the dropdowns must be rebuilt every time
+        private async Task<IActionResult> TransferFormWithErrorAsync(TransferViewModel tvm, String strErrorMessage)
+        {
+            ViewBag.ErrorMessage = strErrorMessage;
+            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            return View("Transfer", tvm);
+        }
+
+        //--LUKAS--
         //shows the withdraw form again with a business-rule message; the dropdown must be rebuilt every time
         private async Task<IActionResult> WithdrawFormWithErrorAsync(WithdrawViewModel wvm, String strErrorMessage)
         {
