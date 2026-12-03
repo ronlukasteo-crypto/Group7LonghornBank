@@ -353,8 +353,10 @@ namespace Group7LonghornBank.Controllers
             //Find the logged in user using the UserManager
             AppUser userLoggedIn = await _userManager.FindByNameAsync(User.Identity.Name);
 
+            //--SADIEN--
             //Attempt to change the password using the UserManager
-            var result = await _userManager.ChangePasswordAsync(userLoggedIn, cpvm.OldPassword, cpvm.NewPassword);
+            //(it checks the old password itself; a wrong one returns the error "Incorrect password.")
+            IdentityResult result = await _userManager.ChangePasswordAsync(userLoggedIn, cpvm.OldPassword, cpvm.NewPassword);
 
             //if the attempt to change the password worked
             if (result.Succeeded)
@@ -362,13 +364,13 @@ namespace Group7LonghornBank.Controllers
                 //sign in the user with the new password
                 await _signInManager.SignInAsync(userLoggedIn, isPersistent: false);
 
-                //send the user back to the home page
-                return RedirectToAction("Index", "Home");
+                //S3: back to My Profile with a success message (route value, shown in a green alert)
+                return RedirectToAction("Index", new { message = "Your password has been changed." });
             }
             else //attempt to change the password didn't work
             {
-                //Add all the errors from the result to the model state
-                foreach (var error in result.Errors)
+                //S3: show Identity's error messages (wrong old password, new password too short, ...)
+                foreach (IdentityError error in result.Errors)
                 {
                     ModelState.AddModelError("", error.Description);
                 }
