@@ -1,0 +1,65 @@
+@model Group7LonghornBank.Models.ViewModels.DisputeResolveViewModel
+
+@{
+    ViewData["Title"] = "Resolve Dispute";
+    var dispute = Model.Dispute;
+}
+
+<h1>Resolve Dispute #@dispute.DisputeID</h1>
+
+<dl>
+    <dt>Transaction</dt>
+    <dd>
+        <a asp-controller="Transactions" asp-action="Details"
+           asp-route-id="@dispute.TransactionID">
+            Transaction #@dispute.TransactionID
+        </a>
+    </dd>
+
+    <dt>Customer Comment</dt>
+    <dd>@dispute.CustomerComment</dd>
+
+    <dt>Transaction Amount</dt>
+    <dd>@dispute.Transaction.Amount.ToString("C")</dd>
+
+    <dt>Customer's Correct Amount</dt>
+    <dd>@dispute.CorrectAmount.ToString("C")</dd>
+
+    <dt>Delete Requested</dt>
+    <dd>@(dispute.DeleteRequested ? "Yes" : "No")</dd>
+</dl>
+
+<form asp-controller="Disputes" asp-action="Resolve" method="post">
+    <input asp-for="DisputeID" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="Decision" class="form-label"></label>
+        <select asp-for="Decision" class="form-select">
+            <option value="">Choose a decision</option>
+            <option value="Accept">Accept</option>
+            <option value="Reject">Reject</option>
+            <option value="Adjust">Adjust</option>
+        </select>
+        <span asp-validation-for="Decision" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="AdjustedAmount" class="form-label"></label>
+        <input asp-for="AdjustedAmount" type="number" step="0.01"
+               class="form-control" aria-describedby="adjustedAmountHelp" />
+        <div id="adjustedAmountHelp" class="form-text">
+            Fill this in if you select Adjust.
+        </div>
+        <span asp-validation-for="AdjustedAmount" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="AdminComment" class="form-label"></label>
+        <textarea asp-for="AdminComment" class="form-control" rows="4"></textarea>
+        <span asp-validation-for="AdminComment" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save Decision</button>
+    <a asp-action="Index" class="btn btn-outline-secondary">Back to Disputes</a>
+</form>
