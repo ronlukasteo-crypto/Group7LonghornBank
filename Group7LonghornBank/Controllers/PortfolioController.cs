@@ -152,6 +152,101 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--PRESTON--
+        // GET: Portfolio/PendingApplications; show every pending investment application, including inactive accounts.
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> PendingApplications(String? message)
+        {
+            //P4/D10: match the pending investment count on Heidi's admin dashboard.
+            List<Account> applications = await _context.Accounts
+                .Include(a => a.User)
+                .Where(a => a.AccountType == AccountType.Stock && a.ApprovalStatus == ApprovalStatus.Pending)
+                .OrderBy(a => a.AccountNumber)
+                .ToListAsync();
+
+            ViewBag.Message = message;
+            return View(applications);
+        }
+
+        //--PRESTON--
+        // POST: Portfolio/Approve/5; only admins may approve a pending investment application.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Approve(Int32? id)
+        {
+            return await ReviewInvestmentApplicationAsync(id, ApprovalStatus.Approved);
+        }
+
+        //--PRESTON--
+        // POST: Portfolio/Reject/5; rejection lets the customer apply again under D10.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Reject(Int32? id)
+        {
+            return await ReviewInvestmentApplicationAsync(id, ApprovalStatus.Rejected);
+        }
+
+        //--PRESTON--
+        //P4: change only the pending application's decision and reviewing admin, never its cash or active flag.
+        private async Task<IActionResult> ReviewInvestmentApplicationAsync(Int32? intAccountID, ApprovalStatus decision)
+        {
+            if (intAccountID == null)
+            {
+                return View("Error", new String[] { "Please specify an investment application to review." });
+            }
+            try
+            {
+                // NOT FROM CLASS: Serializable isolation keeps two admins from reviewing the same pending application at the same time.
+                using (IDbContextTransaction dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+                {
+                    String strUserName = User.Identity?.Name ?? "";
+                    AppUser? admin = await _context.Users.FirstOrDefaultAsync(u => u.UserName == strUserName);
+                    //D13: a terminated admin cannot submit a decision using an older login cookie.
+                    if (admin == null || admin.IsActive == false)
+                    {
+                        return View("Error", new String[] { "An active administrator profile is required to review investment applications." });
+                    }
+                    Account? application = await _context.Accounts
+                        .FirstOrDefaultAsync(a => a.AccountID == intAccountID && a.AccountType == AccountType.Stock);
+                    if (application == null)
+                    {
+                        return View("Error", new String[] { "This investment application does not exist in the database." });
+                    }
+                    if (application.ApprovalStatus != ApprovalStatus.Pending)
+                    {
+                        return View("Error", new String[] { "This investment application is no longer pending. No changes were made." });
+                    }
+
+                    //HW5: set the reviewing user's navigation property so EF supplies ReviewedByUserID.
+                    application.ApprovalStatus = decision;
+                    application.ReviewedBy = admin;
+                    await _context.SaveChangesAsync();
+                    await dbTransaction.CommitAsync();
+
+                    String strDecision = "approved";
+                    if (decision == ApprovalStatus.Rejected)
+                    {
+                        strDecision = "rejected. The customer may apply again";
+                    }
+                    return RedirectToAction("PendingApplications", new
+                    {
+                        message = "Investment application " + application.AccountNumber + " was " + strDecision + "."
+                    });
+                }
+            }
+            catch (DbUpdateException)
+            {
+                return View("Error", new String[] { "The application could not be reviewed. No changes were saved. Please reopen the pending list and try again." });
+            }
+            catch (Microsoft.Data.SqlClient.SqlException)
+            {
+                return View("Error", new String[] { "The application could not be reviewed because it changed or the database was unavailable. Please reopen the pending list before trying again." });
+            }
+        }
+
+        //--PRESTON--
         // GET: Portfolio/Sell/5; this only displays holdings and never places a sale.
         [HttpGet]
         [Authorize(Roles = "Customer")]
