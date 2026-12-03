@@ -1,29 +1,49 @@
 @model IEnumerable<Stock>
+@using Group7LonghornBank.Services
 
+@* --PRESTON-- *@
 @{
-    ViewBag.Title = "Stocks";
+    ViewData["Title"] = "Securities";
+    Dictionary<Int32, StockQuote> quotes = (Dictionary<Int32, StockQuote>)ViewBag.Quotes;
 }
-
-<h2>Stocks</h2>
-
-<p>Displaying @Model.Count() records</p>
-
-<table class="table">
-    <thead>
-        <tr>
-                <th>@Html.DisplayNameFor(model => model.Ticker)</th>
-                <th>@Html.DisplayNameFor(model => model.StockName)</th>
-                <th>Stock Type</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var item in Model)
+<h2>Securities</h2>
+@if (ViewBag.Message != null)
+{
+    <div class="alert alert-success">@ViewBag.Message</div>
+}
+<p>Displaying @Model.Count() securities</p>
+<p>Purchase fee: @Account.PURCHASE_FEE.ToString("C") per purchase. Sale fee: @Account.SALE_FEE.ToString("C") per sale.</p>
+@if (User.IsInRole("Admin"))
+{
+    <p><a asp-action="Create" class="btn btn-success">Add Security</a>
+        <a asp-controller="StockTypes" asp-action="Index" class="btn btn-secondary">Stock Types</a></p>
+}
+@if (quotes.Count < Model.Count())
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later.</div>
+}
+<div class="table-responsive">
+    <table class="table">
+        <thead><tr><th>Name</th><th>Ticker</th><th>Stock Type</th><th>Current Price</th></tr></thead>
+        <tbody>
+        @foreach (Stock stock in Model)
         {
             <tr>
-                    <td>@Html.DisplayFor(modelItem => item.Ticker)</td>
-                    <td>@Html.DisplayFor(modelItem => item.StockName)</td>
-                    <td>@Html.DisplayFor(modelItem => item.StockType.TypeName)</td>
+                <td>@stock.StockName</td><td>@stock.Ticker</td><td>@stock.StockType.TypeName</td>
+                <td>
+                    @if (quotes.ContainsKey(stock.StockID))
+                    {
+                        StockQuote quote = quotes[stock.StockID];
+                        @quote.Price.ToString("C")
+                        <div class="small text-muted">@quote.Source as of @quote.RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</div>
+                    }
+                    else
+                    {
+                        <span>Unavailable</span>
+                    }
+                </td>
             </tr>
         }
-    </tbody>
-</table>
+        </tbody>
+    </table>
+</div>

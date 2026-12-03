@@ -1,27 +1,25 @@
 @model IEnumerable<StockType>
 
+@* --PRESTON-- *@
 @{
-    ViewBag.Title = "Stock Types";
+    ViewData["Title"] = "Stock Types";
 }
-
 <h2>Stock Types</h2>
-
-<p>Displaying @Model.Count() records</p>
-
-<table class="table">
-    <thead>
-        <tr>
-                <th>@Html.DisplayNameFor(model => model.TypeName)</th>
-                <th>Number of Stocks</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var item in Model)
+@if (ViewBag.Message != null)
+{
+    <div class="alert alert-success">@ViewBag.Message</div>
+}
+<p>Displaying @Model.Count() stock types</p>
+<p><a asp-action="Create" class="btn btn-success">Add Stock Type</a>
+    <a asp-controller="Stocks" asp-action="Index" class="btn btn-secondary">Securities</a></p>
+<div class="table-responsive">
+    <table class="table">
+        <thead><tr><th>Stock Type</th><th>Number of Securities</th></tr></thead>
+        <tbody>
+        @foreach (StockType stockType in Model)
         {
-            <tr>
-                    <td>@Html.DisplayFor(modelItem => item.TypeName)</td>
-                    <td>@item.Stocks.Count</td>
-            </tr>
+            <tr><td>@stockType.TypeName</td><td>@stockType.Stocks.Count</td></tr>
         }
-    </tbody>
-</table>
+        </tbody>
+    </table>
+</div>
