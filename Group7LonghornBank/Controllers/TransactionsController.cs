@@ -294,6 +294,186 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
+        // GET: Transactions/Withdraw
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Withdraw(int? accountId)
+        {
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make withdrawals. Please contact the bank." });
+            }
+
+            //spec: a customer with no banking product must apply for one first
+            if (await HasAnyAccountAsync(User.Identity!.Name!) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
+            WithdrawViewModel wvm = new WithdrawViewModel();
+
+            //Spec: the date defaults to today
+            wvm.TransactionDate = DateTime.Today;
+
+            //preselect the account if the customer came from a link on an account page
+            if (accountId != null)
+            {
+                wvm.AccountID = accountId.Value;
+            }
+
+            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            return View(wvm);
+        }
+
+        //--LUKAS--
+        // POST: Transactions/Withdraw
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Withdraw(WithdrawViewModel wvm)
+        {
+            //data annotation problems (missing amount, bad date, etc.)
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View(wvm);
+            }
+
+            Decimal decAmount = wvm.Amount!.Value;
+
+            //D12: a disabled profile is view-only
+            AppUser? user = await _userManager.FindByNameAsync(User.Identity!.Name!);
+            if (user == null || user.IsActive == false)
+            {
+                return View("Error", new String[] { "Your profile is currently disabled, so you cannot make withdrawals. Please contact the bank." });
+            }
+
+            //the account must exist and belong to this customer (the posted ID could have been changed)
+            Account? account = await _context.Accounts
+                                    .FirstOrDefaultAsync(a => a.AccountID == wvm.AccountID && a.User.UserName == User.Identity!.Name);
+            if (account == null)
+            {
+                return View("Error", new String[] { "That account was not found or does not belong to you." });
+            }
+
+            //D10 + D11: inactive accounts, and investment accounts not yet approved, can't be used
+            if (account.CanUse == false)
+            {
+                return await WithdrawFormWithErrorAsync(wvm, "This account is not available for withdrawals (it is inactive or still awaiting approval).");
+            }
+
+            //Spec: withdrawals cannot be negative or zero
+            if (decAmount <= 0)
+            {
+                return await WithdrawFormWithErrorAsync(wvm, "Withdrawals must be greater than $0.00.");
+            }
+
+            //money has cents only; a third decimal place would be rounded away silently
+            if (Math.Round(decAmount, 2) != decAmount)
+            {
+                return await WithdrawFormWithErrorAsync(wvm, "Please enter an amount with at most two decimal places.");
+            }
+
+            //what leaves the customer's hands, the fee (if any), and the total taken from the account
+            Decimal decWithdrawn = decAmount;
+            Decimal decFee = 0m;
+            Decimal decTotalOut = decAmount;
+
+            //D6: IRA distributions. Age 65 or older is qualified: no fee and no cap, like a normal withdrawal.
+            if (account.AccountType == AccountType.IRA && user.IsQualifiedForIraDistribution == false)
+            {
+                //unqualified: $3,000 maximum
+                if (decAmount > Account.IRA_UNQUALIFIED_MAX)
+                {
+                    return await WithdrawFormWithErrorAsync(wvm, "Unqualified IRA distributions are limited to " + Account.IRA_UNQUALIFIED_MAX.ToString("C") + ".");
+                }
+
+                //the customer must actively choose how the $30 fee is handled (no default)
+                if (wvm.FeeOption == null)
+                {
+                    return await WithdrawFormWithErrorAsync(wvm, "An unqualified IRA distribution has a " + Account.IRA_UNQUALIFIED_FEE.ToString("C") + " fee. Please choose how to pay it.");
+                }
+
+                decFee = Account.IRA_UNQUALIFIED_FEE;
+
+                if (wvm.FeeOption == FeeOption.AddFeeOnTop)
+                {
+                    //customer receives the amount; the account loses amount + fee
+                    decWithdrawn = decAmount;
+                    decTotalOut = decAmount + decFee;
+                }
+                else
+                {
+                    //fee comes out of the amount; the customer receives amount - fee and the account loses the amount
+                    if (decAmount <= decFee)
+                    {
+                        return await WithdrawFormWithErrorAsync(wvm, "The amount must be more than the " + decFee.ToString("C") + " fee.");
+                    }
+                    decWithdrawn = decAmount - decFee;
+                    decTotalOut = decAmount;
+                }
+            }
+
+            //D2: overdraft = rejection (including the fee). Email the customer, save nothing.
+            if (account.WouldOverdraw(decTotalOut))
+            {
+                await SendInsufficientFundsEmailAsync(user, account, decTotalOut, "You tried to withdraw " + decAmount.ToString("C") + ".");
+                return await WithdrawFormWithErrorAsync(wvm, "Insufficient funds: this withdrawal would take the account below $0.00. Nothing was changed, and we emailed you the details.");
+            }
+
+            //every rule passed, so build the transactions (nothing is saved until the single SaveChangesAsync below).
+            //Money out is stored as a negative amount, like the seeded stock purchases.
+            Transaction withdrawal = new Transaction();
+            withdrawal.Account = account;
+            withdrawal.Amount = -decWithdrawn;
+            withdrawal.TransactionDate = wvm.TransactionDate;
+            withdrawal.TransactionType = TransactionType.Withdraw;
+            withdrawal.Description = wvm.Description;
+            withdrawal.Comments = wvm.Comments;
+            withdrawal.ApprovalStatus = ApprovalStatus.Approved;
+            withdrawal.IsActive = true;
+            _context.Transactions.Add(withdrawal);
+
+            //D6: the unqualified fee is its own Fee transaction
+            if (decFee > 0)
+            {
+                Transaction fee = new Transaction();
+                fee.Account = account;
+                fee.Amount = -decFee;
+                fee.TransactionDate = wvm.TransactionDate;
+                fee.TransactionType = TransactionType.Fee;
+                fee.Description = Account.IRA_FEE_DESCRIPTION;
+                fee.ApprovalStatus = ApprovalStatus.Approved;
+                fee.IsActive = true;
+                _context.Transactions.Add(fee);
+            }
+
+            account.Balance -= decTotalOut;
+            await _context.SaveChangesAsync();
+
+            //confirmation with the breakdown
+            List<String> messages = new List<String>();
+            messages.Add("Amount received: " + decWithdrawn.ToString("C") + " from " + account.MaskedNumber + ".");
+            if (decFee > 0)
+            {
+                messages.Add("Fee: " + decFee.ToString("C") + " (" + Account.IRA_FEE_DESCRIPTION + ").");
+            }
+            messages.Add("Total charged to the account: " + decTotalOut.ToString("C") + ".");
+            messages.Add("New available balance: " + account.Balance.ToString("C"));
+            return View("Success", messages.ToArray());
+        }
+
+        //--LUKAS--
+        //shows the withdraw form again with a business-rule message; the dropdown must be rebuilt every time
+        private async Task<IActionResult> WithdrawFormWithErrorAsync(WithdrawViewModel wvm, String strErrorMessage)
+        {
+            ViewBag.ErrorMessage = strErrorMessage;
+            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            return View("Withdraw", wvm);
+        }
+
+        //--LUKAS--
         //builds the account dropdown: the customer's usable accounts as name | masked number | balance (spec: Transfers)
         private async Task<SelectList> GetCustomerAccountsSelectList(String strUserName)
         {

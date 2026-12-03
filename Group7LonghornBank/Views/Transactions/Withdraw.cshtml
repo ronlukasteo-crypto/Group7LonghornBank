@@ -1,0 +1,76 @@
+@* --LUKAS-- *@
+@model WithdrawViewModel
+
+@{
+    ViewData["Title"] = "Make a Withdrawal";
+}
+
+<h2>Make a Withdrawal</h2>
+<hr />
+
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <form asp-action="Withdraw" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="form-group">
+                <label asp-for="AccountID" class="control-label"></label>
+                @Html.DropDownListFor(model => model.AccountID, (SelectList)ViewBag.AllAccounts, "Select an account", new { @class = "form-control" })
+                <span asp-validation-for="AccountID" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Amount" class="control-label"></label>
+                <input asp-for="Amount" class="form-control" />
+                <span asp-validation-for="Amount" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="TransactionDate" class="control-label"></label>
+                <input asp-for="TransactionDate" type="date" class="form-control" />
+                <span asp-validation-for="TransactionDate" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Description" class="control-label"></label>
+                <input asp-for="Description" class="form-control" />
+                <span asp-validation-for="Description" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Comments" class="control-label"></label>
+                <input asp-for="Comments" class="form-control" />
+                <span asp-validation-for="Comments" class="text-danger"></span>
+            </div>
+
+            @* D6: only for an IRA account when the customer is under 65; there is no default, the customer must choose.
+               The form can't know the account type before it is submitted, so it is always shown and the server checks it. *@
+            <div class="form-group mt-3">
+                <label class="control-label">IRA withdrawals before age 65</label>
+                <p class="text-muted">
+                    Withdrawals from an IRA before age 65 are limited to $3,000 and have a $30 fee.
+                    If you are withdrawing from an IRA before 65, choose how to pay the fee. Other accounts can ignore this.
+                </p>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" asp-for="FeeOption" value="AddFeeOnTop" id="feeTop" />
+                    <label class="form-check-label" for="feeTop">Add the $30 fee on top (account is charged amount + $30)</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" asp-for="FeeOption" value="IncludeFeeInAmount" id="feeIncluded" />
+                    <label class="form-check-label" for="feeIncluded">Include the $30 fee in the amount (you receive amount - $30)</label>
+                </div>
+                <span asp-validation-for="FeeOption" class="text-danger"></span>
+            </div>
+
+            <div class="form-group mt-3">
+                <input type="submit" value="Submit Withdrawal" class="btn btn-primary" />
+                <a asp-controller="BankAccounts" asp-action="Index" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
