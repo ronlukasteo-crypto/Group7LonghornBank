@@ -1,0 +1,70 @@
+@model System.Collections.Generic.List<Group7LonghornBank.Models.Transaction>
+
+@{
+    ViewData["Title"] = "Pending Deposits";
+}
+
+<h1>Pending Deposits</h1>
+
+@if (TempData["DepositMessage"] is string message)
+{
+    <div class="alert alert-info" role="status">@message</div>
+}
+
+@if (Model.Count == 0)
+{
+    <p>There are no deposits awaiting approval.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Account Name</th>
+                    <th scope="col">Account Number</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Deposit Date</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var deposit in Model)
+                {
+                    <tr>
+                        <td>@deposit.Account.User.FullName</td>
+                        <td>@deposit.Account.AccountName</td>
+                        <td>@deposit.Account.AccountNumber</td>
+                        <td>@deposit.Amount.ToString("C")</td>
+                        <td>@(deposit.TransactionDate?.ToString("d") ?? "—")</td>
+                        <td>
+                            <form asp-action="ApproveDeposit"
+                                  asp-route-id="@deposit.TransactionID"
+                                  method="post" class="mb-2">
+                                <button type="submit" class="btn btn-success">
+                                    Approve
+                                </button>
+                            </form>
+
+                            <form asp-action="RejectDeposit"
+                                  asp-route-id="@deposit.TransactionID"
+                                  method="post">
+                                <label for="comment-@deposit.TransactionID">
+                                    Reason (optional)
+                                </label>
+                                <input id="comment-@deposit.TransactionID"
+                                       name="comment" class="form-control mb-2" />
+                                <button type="submit" class="btn btn-outline-danger">
+                                    Reject
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<a asp-controller="Admin" asp-action="Index">Back to Admin Dashboard</a>
