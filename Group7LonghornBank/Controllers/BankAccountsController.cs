@@ -148,6 +148,74 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--SADIEN--
+        // GET: BankAccounts/Manage
+        //S7: admin list of every account, with an optional search by account number or customer last name.
+        //message is the confirmation shown after Activate/Deactivate.
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Manage(String search, String message)
+        {
+            //Search slides: start with every record, then narrow it down
+            var query = from a in _context.Accounts select a;
+
+            if (String.IsNullOrWhiteSpace(search) == false)
+            {
+                String strSearch = search.Trim();
+                query = query.Where(a => a.AccountNumber.ToString().Contains(strSearch) || a.User.LastName.Contains(strSearch));
+            }
+
+            //Include the owner so the view can show the customer's name
+            List<Account> accounts = await query.Include(a => a.User)
+                                                .OrderBy(a => a.AccountNumber)
+                                                .ToListAsync();
+
+            //HW4 record count: "Displaying X of Y accounts"
+            ViewBag.AllAccounts = await _context.Accounts.CountAsync();
+            ViewBag.SelectedAccounts = accounts.Count;
+            ViewBag.Search = search;
+            ViewBag.Message = message;
+
+            return View(accounts);
+        }
+
+        //--SADIEN--
+        // POST: BankAccounts/ToggleActive/5
+        //S7 + D11: an admin deactivates or reactivates any account. Nothing is deleted: the balance and
+        //every transaction stay exactly as they were (D16).
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> ToggleActive(int? id, String search)
+        {
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please choose an account." });
+            }
+
+            Account account = await _context.Accounts.FirstOrDefaultAsync(a => a.AccountID == id);
+            if (account == null)
+            {
+                return View("Error", new String[] { "That account was not found." });
+            }
+
+            //flip the status; only IsActive changes
+            account.IsActive = !account.IsActive;
+            await _context.SaveChangesAsync();
+
+            String strMessage = "Account " + account.AccountNumber + " (" + account.AccountName + ") has been ";
+            if (account.IsActive)
+            {
+                strMessage = strMessage + "activated.";
+            }
+            else
+            {
+                strMessage = strMessage + "deactivated.";
+            }
+
+            //back to the list, keeping the admin's search
+            return RedirectToAction("Manage", new { search = search, message = strMessage });
+        }
+
+        //--SADIEN--
         //Spec: true if the customer has an account in any status (used for the "must apply first" gate)
         private async Task<Boolean> HasAnyAccountAsync(String strUserName)
         {
