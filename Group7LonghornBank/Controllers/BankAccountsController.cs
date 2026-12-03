@@ -29,14 +29,42 @@ namespace Group7LonghornBank.Controllers
             _emailService = emailService;
         }
 
-        // Read-only list page: Index only, no Create/Edit/Details/Delete for this milestone
-        // (S5 replaces this with the customer's My Accounts page)
-        public async Task<IActionResult> Index()
+        //--SADIEN--
+        // GET: BankAccounts/Index
+        //S5: the customer home page ("My Accounts"). message is an optional route value shown after a change
+        //(for example after renaming an account). Replaces the Phase 1 seed list.
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Index(String message)
         {
-            List<Account> items = await _context.Accounts.Include(a => a.User).Include(a => a.ReviewedBy)
-                .OrderBy(a => a.AccountNumber)
-                .ToListAsync();
-            return View(items);
+            //Spec: a customer must apply for an account before doing anything else
+            if (await HasAnyAccountAsync(User.Identity.Name) == false)
+            {
+                return RedirectToAction("Apply");
+            }
+
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+
+            //D11: every account is listed, inactive ones included (they are labeled, not hidden)
+            List<Account> accounts = await _context.Accounts
+                                        .Where(a => a.UserID == user.Id)
+                                        .OrderBy(a => a.AccountNumber)
+                                        .ToListAsync();
+
+            //D12: a disabled profile is view-only, so the view hides every link that changes something
+            ViewBag.ProfileDisabled = (user.IsActive == false);
+
+            //D10: "Open an Investment Account" only if they don't already have one (a rejected application doesn't count)
+            ViewBag.HasInvestment = accounts.Any(a => a.AccountType == AccountType.Stock && a.ApprovalStatus != ApprovalStatus.Rejected);
+
+            ViewBag.Message = message;
+            return View(accounts);
+        }
+
+        //--SADIEN--
+        //Spec: true if the customer has an account in any status (used for the "must apply first" gate)
+        private async Task<Boolean> HasAnyAccountAsync(String strUserName)
+        {
+            return await _context.Accounts.AnyAsync(a => a.User.UserName == strUserName);
         }
 
         //--SADIEN--
