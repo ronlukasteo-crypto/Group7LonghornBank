@@ -32,8 +32,36 @@
 
 @if (!Model.Submitted)
 {
-    <form asp-controller="Disputes" asp-action="Create" method="post">
+    <form asp-controller="Disputes" asp-action="Create" method="post"
+          id="disputeForm">
         <input asp-for="TransactionID" type="hidden" />
+
+        <div class="border rounded p-3 mb-3">
+            <h2 class="h5">Help Me Write My Dispute</h2>
+
+            <label asp-for="DraftProblem" class="form-label"></label>
+            <textarea asp-for="DraftProblem" class="form-control" rows="3"
+                      maxlength="500" aria-describedby="draftHelp"></textarea>
+            <p id="draftHelp" class="form-text">
+                This explanation is sent to Gemini. Leave out names, account
+                numbers, and other personal information. A generated draft
+                replaces the current comment.
+            </p>
+            <span asp-validation-for="DraftProblem" class="text-danger d-block"></span>
+
+            <button type="submit" class="btn btn-outline-primary mt-2"
+                    asp-controller="Disputes" asp-action="GenerateDraft"
+                    id="generateDraftButton" formnovalidate>
+                Generate Draft
+            </button>
+        </div>
+
+        @if (Model.HasAiDraft)
+        {
+            <p class="alert alert-info" role="status">
+                AI-generated draft. Please review and edit before submitting.
+            </p>
+        }
 
         <div class="mb-3">
             <label asp-for="CustomerComment" class="form-label"></label>
@@ -68,6 +96,21 @@
 
         <button type="submit" class="btn btn-primary">Submit Dispute</button>
     </form>
+
+    <script>
+        const disputeForm = document.getElementById("disputeForm");
+        const draftButton = document.getElementById("generateDraftButton");
+
+        disputeForm.addEventListener("submit", function (event) {
+            if (event.submitter === draftButton) {
+                draftButton.textContent = "Generating draft...";
+                // Let the browser read the button's action before disabling it.
+                window.setTimeout(function () {
+                    draftButton.disabled = true;
+                }, 0);
+            }
+        });
+    </script>
 }
 
 <a asp-controller="Transactions" asp-action="Details"

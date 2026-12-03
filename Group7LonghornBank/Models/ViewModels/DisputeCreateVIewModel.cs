@@ -26,5 +26,10 @@ namespace Group7LonghornBank.Models.ViewModels
 
         [BindNever]
         public bool Submitted { get; set; }
+    [Display(Name = "Briefly describe the problem")]
+public string? DraftProblem { get; set; }
+
+[BindNever]
+public bool HasAiDraft { get; set; }
     }
 }
