@@ -1,0 +1,144 @@
+@model BuyStockViewModel
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Buy Stock";
+}
+
+@* --PRESTON-- *@
+<h2>Buy Stock</h2>
+<p>@Model.PortfolioName (@Model.PortfolioNumber)</p>
+<p>Investment cash available: @Model.PortfolioCashBalance.ToString("C"). The @Account.PURCHASE_FEE.ToString("C") purchase fee is always paid from this investment account's cash. The funding account pays for the shares.</p>
+
+@* --PRESTON-- *@
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+@if (Model.Quotes.Count < Model.Stocks.Count)
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later. Securities marked Unavailable cannot be purchased.</div>
+}
+
+@* --PRESTON-- *@
+<form asp-action="Buy" method="post" onsubmit="if (document.getElementById('confirmPurchaseButton')) { document.getElementById('confirmPurchaseButton').disabled = true; }">
+    <input type="hidden" asp-for="PortfolioID" />
+    @* --PRESTON-- Protected values are refreshed by the controller, not echoed from ModelState. *@
+    @foreach (Int32 intStockID in Model.DisplayedQuotes.Keys)
+    {
+        <input type="hidden" name="DisplayedQuotes[@intStockID]" value="@Model.DisplayedQuotes[intStockID]" />
+    }
+    <input type="hidden" name="ReviewToken" value="@Model.ReviewToken" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <span asp-validation-for="StockID" class="text-danger"></span>
+
+    @* --PRESTON-- *@
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Select</th>
+                    <th scope="col">Stock Name</th>
+                    <th scope="col">Ticker</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Current Share Price</th>
+                    <th scope="col">Purchase Fee</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (Stock stock in Model.Stocks)
+                {
+                    <tr>
+                        <td>
+                            @if (Model.Quotes.ContainsKey(stock.StockID))
+                            {
+                                <input asp-for="StockID" type="radio" value="@stock.StockID" id="stock-@stock.StockID" />
+                                <label for="stock-@stock.StockID" class="visually-hidden">Select @stock.StockName (@stock.Ticker)</label>
+                            }
+                            else
+                            {
+                                <span>Unavailable</span>
+                            }
+                        </td>
+                        <td>@stock.StockName</td>
+                        <td>@stock.Ticker</td>
+                        <td>@stock.StockType.TypeName</td>
+                        <td>
+                            @if (Model.Quotes.ContainsKey(stock.StockID))
+                            {
+                                @Model.Quotes[stock.StockID].Price.ToString("C")
+                                <small class="d-block">@Model.Quotes[stock.StockID].Source — as of @Model.Quotes[stock.StockID].RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+                            }
+                            else
+                            {
+                                <span>Unavailable</span>
+                            }
+                        </td>
+                        <td>@Account.PURCHASE_FEE.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @* --PRESTON-- *@
+    <div class="row">
+        <div class="col-md-6">
+            <div class="form-group mb-3">
+                <label asp-for="FundingAccountID" class="control-label"></label>
+                @Html.DropDownListFor(model => model.FundingAccountID, (SelectList)ViewBag.FundingAccounts, "Select a funding account", new { @class = "form-control" })
+                <span asp-validation-for="FundingAccountID" class="text-danger"></span>
+            </div>
+            <div class="form-group mb-3">
+                <label asp-for="Shares" class="control-label"></label>
+                <input asp-for="Shares" type="number" min="1" step="1" class="form-control" />
+                <span asp-validation-for="Shares" class="text-danger"></span>
+            </div>
+            <div class="form-group mb-3">
+                <label asp-for="TransactionDate" class="control-label"></label>
+                <input asp-for="TransactionDate" type="date" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control" />
+                <span asp-validation-for="TransactionDate" class="text-danger"></span>
+            </div>
+            <div class="form-group mb-3">
+                <label asp-for="Comments" class="control-label"></label>
+                <textarea asp-for="Comments" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Comments" class="text-danger"></span>
+            </div>
+            @* --PRESTON-- *@
+            @if (Model.OrderReady)
+            {
+                <h3>Order Summary</h3>
+                <dl class="row">
+                    <dt class="col-sm-5">Stock</dt>
+                    <dd class="col-sm-7">@Model.SelectedStockName</dd>
+                    <dt class="col-sm-5">Shares</dt>
+                    <dd class="col-sm-7">@Model.Shares</dd>
+                    <dt class="col-sm-5">Current Share Price</dt>
+                    <dd class="col-sm-7">@Model.CurrentPrice!.Value.ToString("C")</dd>
+                    <dt class="col-sm-5">Cost of Shares</dt>
+                    <dd class="col-sm-7">@Model.ShareCost!.Value.ToString("C")</dd>
+                    <dt class="col-sm-5">Purchase Fee</dt>
+                    <dd class="col-sm-7">@Account.PURCHASE_FEE.ToString("C") (investment cash)</dd>
+                    <dt class="col-sm-5">Total Cost</dt>
+                    <dd class="col-sm-7">@Model.TotalCost!.Value.ToString("C")</dd>
+                    <dt class="col-sm-5">Funding Account</dt>
+                    <dd class="col-sm-7">@Model.FundingAccountText</dd>
+                    <dt class="col-sm-5">Funding Balance After</dt>
+                    <dd class="col-sm-7">@Model.FundingBalanceAfter!.Value.ToString("C")</dd>
+                    <dt class="col-sm-5">Investment Cash After</dt>
+                    <dd class="col-sm-7">@Model.PortfolioBalanceAfter!.Value.ToString("C")</dd>
+                </dl>
+                <p>Confirm only after reviewing the summary. Changing an input will require another review.</p>
+                <input type="hidden" name="confirmPurchase" value="true" />
+                <button type="submit" id="confirmPurchaseButton" class="btn btn-primary">Confirm Purchase</button>
+                <a asp-action="Details" asp-route-id="@Model.PortfolioID" class="btn btn-secondary">Cancel</a>
+            }
+            else
+            {
+                <button type="submit" class="btn btn-primary">Review Purchase</button>
+            }
+        </div>
+    </div>
+</form>
+
+@* --PRESTON-- *@
+<p class="mt-3"><a asp-action="Details" asp-route-id="@Model.PortfolioID">Back to Portfolio</a></p>
