@@ -1,0 +1,81 @@
+@model SellStockViewModel
+@* --PRESTON-- *@
+@using Group7LonghornBank.Services
+@{
+    ViewData["Title"] = "Confirm Stock Sale";
+}
+
+@* --PRESTON-- *@
+<h2>Confirm Stock Sale</h2>
+<p>@Model.Portfolio.AccountName (@Model.Portfolio.MaskedNumber)</p>
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-warning">@ViewBag.ErrorMessage</div>
+}
+<dl class="row">
+    <dt class="col-sm-4">Stock</dt>
+    <dd class="col-sm-8">@Model.SelectedStockName</dd>
+    <dt class="col-sm-4">Shares to Sell</dt>
+    <dd class="col-sm-8">@Model.Shares</dd>
+    <dt class="col-sm-4">Shares Remaining After Sale</dt>
+    <dd class="col-sm-8">@Model.SharesRemainingAfter</dd>
+    <dt class="col-sm-4">Sale Date</dt>
+    <dd class="col-sm-8">@Model.SaleDate!.Value.ToString("MM/dd/yyyy")</dd>
+    <dt class="col-sm-4">Current Price per Share</dt>
+    <dd class="col-sm-8">
+        @Model.CurrentPrice.ToString("C")
+        @foreach (StockQuote quote in Model.Quotes.Values)
+        {
+            <small class="d-block">@quote.Source — as of @quote.RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+        }
+    </dd>
+    <dt class="col-sm-4">Sale Proceeds</dt>
+    <dd class="col-sm-8">@Model.Proceeds.ToString("C")</dd>
+    <dt class="col-sm-4">FIFO Purchase Cost</dt>
+    <dd class="col-sm-8">@Model.FifoCost.ToString("C")</dd>
+    <dt class="col-sm-4">Sale Fee</dt>
+    <dd class="col-sm-8">@Account.SALE_FEE.ToString("C")</dd>
+    <dt class="col-sm-4">Net Profit / Loss After Fee</dt>
+    <dd class="col-sm-8">@Model.NetProfit.ToString("C")</dd>
+    <dt class="col-sm-4">Investment Cash After Sale</dt>
+    <dd class="col-sm-8">@Model.CashAfter.ToString("C")</dd>
+    <dt class="col-sm-4">Comments</dt>
+    <dd class="col-sm-8">@Model.Comments</dd>
+</dl>
+
+@* --PRESTON-- *@
+<h3>Purchase Lots Used, Oldest First</h3>
+<div class="table-responsive">
+    <table class="table">
+        <thead><tr><th>Lot Number</th><th>Purchase Date</th><th>Purchase Price</th><th>Shares Sold from Lot</th></tr></thead>
+        <tbody>
+            @foreach (StockSale sale in Model.SaleLots)
+            {
+                <tr>
+                    <td>@sale.StockHolding.StockHoldingID</td>
+                    <td>@sale.StockHolding.PurchaseDate.ToString("MM/dd/yyyy")</td>
+                    <td>@sale.StockHolding.PurchasePrice.ToString("C")</td>
+                    <td>@sale.SharesSold</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* --PRESTON-- *@
+<p>Nothing has been sold yet. Confirm to complete this sale, or cancel to return to your portfolio.</p>
+<form asp-action="ConfirmSale" method="post" onsubmit="document.getElementById('confirmSaleButton').disabled = true;">
+    <input type="hidden" asp-for="PortfolioID" />
+    <input type="hidden" asp-for="StockID" />
+    <input type="hidden" asp-for="Shares" />
+    <input type="hidden" asp-for="SaleDate" />
+    <input type="hidden" asp-for="Comments" />
+    <input type="hidden" name="ReviewToken" value="@Model.ReviewToken" />
+    @foreach (KeyValuePair<Int32, String> displayedQuote in Model.DisplayedQuotes)
+    {
+        <input type="hidden" name="DisplayedQuotes[@displayedQuote.Key]" value="@displayedQuote.Value" />
+    }
+    <button type="submit" id="confirmSaleButton" class="btn btn-primary">Confirm Sale</button>
+    <a asp-action="Details" asp-route-id="@Model.PortfolioID" class="btn btn-secondary">Cancel</a>
+    <a asp-action="Sell" asp-route-id="@Model.PortfolioID" asp-route-stockId="@Model.StockID" class="btn btn-secondary">Edit Sale</a>
+</form>

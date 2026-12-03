@@ -1,0 +1,56 @@
+@model SellStockViewModel
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Purchase Lot Details";
+    StockHolding holding = Model.Holding!;
+}
+
+@* --PRESTON-- *@
+<h2>Purchase Lot Details</h2>
+<h3>@holding.Stock.StockName (@holding.Stock.Ticker)</h3>
+<dl class="row">
+    <dt class="col-sm-4">Portfolio</dt>
+    <dd class="col-sm-8">@Model.Portfolio.AccountName (@(User.IsInRole("Customer") ? Model.Portfolio.MaskedNumber : Model.Portfolio.AccountNumber.ToString()))</dd>
+    <dt class="col-sm-4">Purchase Lot Number</dt>
+    <dd class="col-sm-8">@holding.StockHoldingID</dd>
+    <dt class="col-sm-4">Stock Type</dt>
+    <dd class="col-sm-8">@holding.Stock.StockType.TypeName</dd>
+    <dt class="col-sm-4">Purchase Date</dt>
+    <dd class="col-sm-8">@holding.PurchaseDate.ToString("MM/dd/yyyy")</dd>
+    <dt class="col-sm-4">Original Shares</dt>
+    <dd class="col-sm-8">@holding.SharesPurchased</dd>
+    <dt class="col-sm-4">Remaining Shares</dt>
+    <dd class="col-sm-8">@holding.SharesRemaining</dd>
+    <dt class="col-sm-4">Purchase Price per Share</dt>
+    <dd class="col-sm-8">@holding.PurchasePrice.ToString("C")</dd>
+    <dt class="col-sm-4">Current Price per Share</dt>
+    <dd class="col-sm-8">
+        @if (Model.Quotes.ContainsKey(holding.Stock.Ticker))
+        {
+            @Model.Quotes[holding.Stock.Ticker].Price.ToString("C")
+            <small class="d-block">@Model.Quotes[holding.Stock.Ticker].Source — as of @Model.Quotes[holding.Stock.Ticker].RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+        }
+        else
+        {
+            <span>Unavailable</span>
+        }
+    </dd>
+    <dt class="col-sm-4">Change per Share</dt>
+    <dd class="col-sm-8">@(Model.PriceChange.HasValue ? Model.PriceChange.Value.ToString("C") : "Unavailable")</dd>
+    <dt class="col-sm-4">Change Percent</dt>
+    <dd class="col-sm-8">@(Model.PriceChangePercent.HasValue ? Model.PriceChangePercent.Value.ToString("N2") + "%" : "Unavailable")</dd>
+    <dt class="col-sm-4">Gain / Loss on Remaining Shares</dt>
+    <dd class="col-sm-8">@(Model.RemainingGainLoss.HasValue ? Model.RemainingGainLoss.Value.ToString("C") : "Unavailable")</dd>
+</dl>
+
+@* --PRESTON-- *@
+<p>The remaining-share gain or loss is before any sale fee. A sale uses the oldest available lots of this stock first.</p>
+@if (Model.Quotes.ContainsKey(holding.Stock.Ticker) == false)
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later.</div>
+}
+@if (Model.CanTrade && Model.Quotes.ContainsKey(holding.Stock.Ticker))
+{
+    <a asp-action="Sell" asp-route-id="@Model.PortfolioID" asp-route-stockId="@holding.StockID" class="btn btn-primary">Sell This Stock</a>
+}
+<p class="mt-3"><a asp-action="Details" asp-route-id="@Model.PortfolioID">Back to Portfolio</a></p>

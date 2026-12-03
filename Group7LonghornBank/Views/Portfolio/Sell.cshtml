@@ -1,0 +1,93 @@
+@model SellStockViewModel
+@* --PRESTON-- *@
+@{
+    ViewData["Title"] = "Sell Stock";
+}
+
+@* --PRESTON-- *@
+<h2>Sell Stock</h2>
+<p>@Model.Portfolio.AccountName (@Model.Portfolio.MaskedNumber)</p>
+<p>Investment cash available: @Model.Portfolio.Balance.ToString("C"). The @Account.SALE_FEE.ToString("C") sale fee is paid from investment cash and sale proceeds.</p>
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+@if (Model.Holdings.Any(h => Model.Quotes.ContainsKey(h.Stock.Ticker) == false))
+{
+    <div class="alert alert-warning">Current stock prices are temporarily unavailable. Please try again later. Securities marked Unavailable cannot be sold.</div>
+}
+
+@* --PRESTON-- *@
+@if (Model.Holdings.Count == 0)
+{
+    <p>There are no shares available to sell in this portfolio.</p>
+}
+else
+{
+    <p>Each purchase lot is listed separately. Sales use the oldest purchase date first, then the purchase lot number.</p>
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr><th>Stock Name</th><th>Ticker</th><th>Purchase Date</th><th>Purchase Price</th><th>Current Price</th><th>Sale Fee</th><th>Shares Held</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (StockHolding holding in Model.Holdings)
+                {
+                    <tr>
+                        <td>@holding.Stock.StockName</td>
+                        <td>@holding.Stock.Ticker</td>
+                        <td>@Html.DisplayFor(modelItem => holding.PurchaseDate)</td>
+                        <td>@Html.DisplayFor(modelItem => holding.PurchasePrice)</td>
+                        @if (Model.Quotes.ContainsKey(holding.Stock.Ticker))
+                        {
+                            <td>
+                                @Model.Quotes[holding.Stock.Ticker].Price.ToString("C")
+                                <small class="d-block">@Model.Quotes[holding.Stock.Ticker].Source — as of @Model.Quotes[holding.Stock.Ticker].RetrievedAt.ToString("MM/dd/yyyy h:mm:ss tt")</small>
+                            </td>
+                        }
+                        else
+                        {
+                            <td>Unavailable</td>
+                        }
+                        <td>@Account.SALE_FEE.ToString("C")</td>
+                        <td>@holding.SharesRemaining</td>
+                        <td><a asp-action="LotDetails" asp-route-id="@holding.StockHoldingID">Details</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @* --PRESTON-- *@
+    <form asp-action="Sell" method="post">
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <input type="hidden" asp-for="PortfolioID" />
+        @foreach (KeyValuePair<Int32, String> displayedQuote in Model.DisplayedQuotes)
+        {
+            <input type="hidden" name="DisplayedQuotes[@displayedQuote.Key]" value="@displayedQuote.Value" />
+        }
+        <div class="form-group mb-3">
+            <label asp-for="StockID" class="control-label"></label>
+            <select asp-for="StockID" asp-items="ViewBag.SaleStocks" class="form-control"><option value="">Select a stock</option></select>
+            <span asp-validation-for="StockID" class="text-danger"></span>
+        </div>
+        <div class="form-group mb-3">
+            <label asp-for="Shares" class="control-label"></label>
+            <input asp-for="Shares" type="number" min="1" step="1" class="form-control" />
+            <span asp-validation-for="Shares" class="text-danger"></span>
+        </div>
+        <div class="form-group mb-3">
+            <label asp-for="SaleDate" class="control-label"></label>
+            <input asp-for="SaleDate" type="date" class="form-control" />
+            <span asp-validation-for="SaleDate" class="text-danger"></span>
+        </div>
+        <div class="form-group mb-3">
+            <label asp-for="Comments" class="control-label"></label>
+            <textarea asp-for="Comments" class="form-control"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Review Sale</button>
+    </form>
+}
+
+@* --PRESTON-- *@
+<p class="mt-3"><a asp-action="Details" asp-route-id="@Model.PortfolioID">Back to Portfolio</a></p>

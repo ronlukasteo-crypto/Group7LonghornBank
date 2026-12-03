@@ -27,6 +27,8 @@ namespace Group7LonghornBank.Controllers
         //--PRESTON--
         private readonly IEmailService _emailService;
         private readonly IDataProtector _purchaseProtector;
+        //--PRESTON--
+        private readonly IDataProtector _saleProtector;
 
         //--PRESTON--
         public PortfolioController(AppDbContext context, IStockPriceService stockPriceService,
@@ -37,6 +39,9 @@ namespace Group7LonghornBank.Controllers
             _emailService = emailService;
             // NOT FROM CLASS: Data Protection authenticates quote and review tokens so a hidden field cannot change an order's price or reviewed details.
             _purchaseProtector = dataProtectionProvider.CreateProtector("Group7LonghornBank.P2.Buy.v1");
+            //--PRESTON--
+            // NOT FROM CLASS: a separate Data Protection purpose prevents purchase tokens from authorizing a sale.
+            _saleProtector = dataProtectionProvider.CreateProtector("Group7LonghornBank.P3.Sell.v1");
         }
 
         //--PRESTON--
@@ -144,6 +149,386 @@ namespace Group7LonghornBank.Controllers
             portfolioDetailViewModel.CanTrade = User.IsInRole("Customer") && portfolio.CanUse && portfolio.User.IsActive;
             ViewBag.Message = message;
             return View(portfolioDetailViewModel);
+        }
+
+        //--PRESTON--
+        // GET: Portfolio/Sell/5; this only displays holdings and never places a sale.
+        [HttpGet]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Sell(Int32? id, Int32? stockId)
+        {
+            String strUserName = User.Identity?.Name ?? "";
+            if (await HasAnyAccountAsync(strUserName) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please specify an investment account for this sale." });
+            }
+            Account? portfolio = await LoadPortfolioAsync(id.Value);
+            if (portfolio == null || portfolio.User.UserName != strUserName)
+            {
+                return View("Error", new String[] { "You are not authorized to sell stock from this investment account." });
+            }
+            //D10-D12: trading requires the owning customer's usable portfolio and active profile.
+            if (portfolio.CanUse == false || portfolio.User.IsActive == false)
+            {
+                return View("Error", new String[] { "Sales require an active profile and an active, approved investment account." });
+            }
+            SellStockViewModel sellStockViewModel = new SellStockViewModel();
+            sellStockViewModel.PortfolioID = portfolio.AccountID;
+            sellStockViewModel.StockID = stockId;
+            sellStockViewModel.Shares = 1;
+            sellStockViewModel.SaleDate = DateTime.Today;
+            await PopulateSaleFormAsync(sellStockViewModel, portfolio);
+            if (stockId != null && sellStockViewModel.Holdings.Any(h => h.StockID == stockId) == false)
+            {
+                ModelState.AddModelError("StockID", "Please choose a stock with remaining shares in this portfolio.");
+            }
+            return View(sellStockViewModel);
+        }
+
+        //--PRESTON--
+        // POST: Portfolio/Sell; validate and show the FIFO summary without saving.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Sell(SellStockViewModel sellStockViewModel)
+        {
+            return await ReviewOrSaveSaleAsync(sellStockViewModel, false);
+        }
+
+        //--PRESTON--
+        // POST: Portfolio/ConfirmSale; every posted fact and current balance is checked again.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> ConfirmSale(SellStockViewModel sellStockViewModel)
+        {
+            try
+            {
+                // NOT FROM CLASS: Serializable isolation prevents concurrent sales from spending the same shares or cash; disposal rolls back failures.
+                using (IDbContextTransaction dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+                {
+                    IActionResult result = await ReviewOrSaveSaleAsync(sellStockViewModel, true);
+                    await dbTransaction.CommitAsync();
+                    return result;
+                }
+            }
+            catch (DbUpdateException)
+            {
+                return View("Error", new String[] { "Your sale could not be completed. Nothing was saved. Please reopen your portfolio and review the order again." });
+            }
+            catch (Microsoft.Data.SqlClient.SqlException)
+            {
+                return View("Error", new String[] { "Your sale could not be completed because account data changed or the database was unavailable. Please reopen your portfolio before trying again." });
+            }
+        }
+
+        //--PRESTON--
+        //P3/D3/D7/D8: calculate the FIFO allocation before adding any database records.
+        private async Task<IActionResult> ReviewOrSaveSaleAsync(SellStockViewModel sellStockViewModel, Boolean bolConfirm)
+        {
+            String strUserName = User.Identity?.Name ?? "";
+            if (await HasAnyAccountAsync(strUserName) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+            Account? portfolio = await LoadPortfolioAsync(sellStockViewModel.PortfolioID);
+            if (portfolio == null || portfolio.User.UserName != strUserName)
+            {
+                return View("Error", new String[] { "You are not authorized to sell stock from this investment account." });
+            }
+            if (portfolio.CanUse == false || portfolio.User.IsActive == false)
+            {
+                return View("Error", new String[] { "Sales require an active profile and an active, approved investment account." });
+            }
+            if (ModelState.IsValid == false)
+            {
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio, "Please correct the highlighted fields.");
+            }
+
+            //LoadPortfolioAsync already orders by PurchaseDate, then StockHoldingID, including prior StockSales.
+            List<StockHolding> holdings = portfolio.StockHoldings
+                .Where(h => h.StockID == sellStockViewModel.StockID && h.SharesRemaining > 0).ToList();
+            Int64 lngAvailable = holdings.Sum(h => Convert.ToInt64(h.SharesRemaining));
+            if (holdings.Count == 0 || sellStockViewModel.Shares!.Value > lngAvailable)
+            {
+                ModelState.AddModelError("Shares", "Choose a stock you own and sell between 1 and " + lngAvailable + " whole shares.");
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio, "The requested shares are not available in this portfolio.");
+            }
+
+            Stock stock = holdings[0].Stock;
+            StockQuote? quote = await GetTradeQuoteAsync(stock.Ticker);
+            if (quote == null || quote.Price <= 0)
+            {
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio,
+                    "Current stock prices are temporarily unavailable. Please try again later.");
+            }
+            Decimal? decDisplayedPrice = ReadDisplayedSalePrice(sellStockViewModel, portfolio, stock.StockID);
+            if (decDisplayedPrice == null || decDisplayedPrice.Value != quote.Price)
+            {
+                String strMessage = decDisplayedPrice == null
+                    ? "Please review the current price and submit the sale again."
+                    : "The price changed to " + quote.Price.ToString("C") + ". Please review and submit again.";
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio, strMessage);
+            }
+
+            sellStockViewModel.Portfolio = portfolio;
+            sellStockViewModel.SelectedStockName = stock.StockName + " (" + stock.Ticker + ")";
+            sellStockViewModel.SharesAvailable = lngAvailable;
+            sellStockViewModel.SharesRemainingAfter = lngAvailable - sellStockViewModel.Shares.Value;
+            sellStockViewModel.CurrentPrice = quote.Price;
+            sellStockViewModel.Quotes = new Dictionary<String, StockQuote> { { stock.Ticker, quote } };
+            sellStockViewModel.SaleLots = new List<StockSale>();
+            sellStockViewModel.FifoCost = 0m;
+            Int32 intStillNeeded = sellStockViewModel.Shares.Value;
+            try
+            {
+                foreach (StockHolding holding in holdings)
+                {
+                    if (intStillNeeded == 0) break;
+                    //D3: every lot actually sold must have been purchased on or before the sale date.
+                    if (sellStockViewModel.SaleDate!.Value.Date < holding.PurchaseDate.Date)
+                    {
+                        ModelState.AddModelError("SaleDate", "The sale date cannot be before " + holding.PurchaseDate.ToString("MM/dd/yyyy")
+                            + ", the purchase date of a lot this FIFO sale needs.");
+                        return await SaleFormWithErrorAsync(sellStockViewModel, portfolio, "Please choose a sale date on or after every purchase lot used.");
+                    }
+                    Int32 intFromLot = Math.Min(intStillNeeded, holding.SharesRemaining);
+                    StockSale sale = new StockSale();
+                    sale.StockHolding = holding;
+                    sale.SharesSold = intFromLot;
+                    sale.SalePrice = quote.Price;
+                    sale.SaleDate = sellStockViewModel.SaleDate.Value.Date;
+                    sellStockViewModel.SaleLots.Add(sale);
+                    sellStockViewModel.FifoCost += intFromLot * holding.PurchasePrice;
+                    intStillNeeded -= intFromLot;
+                }
+                sellStockViewModel.Proceeds = sellStockViewModel.Shares.Value * quote.Price;
+                sellStockViewModel.NetProfit = sellStockViewModel.Proceeds - sellStockViewModel.FifoCost - Account.SALE_FEE;
+                sellStockViewModel.CashAfter = portfolio.Balance + sellStockViewModel.Proceeds - Account.SALE_FEE;
+            }
+            catch (OverflowException)
+            {
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio, "This sale is too large. Please enter fewer shares.");
+            }
+            //Q46: zero starting cash is allowed when proceeds cover the $15 fee.
+            if (sellStockViewModel.CashAfter < 0)
+            {
+                await SendInsufficientFundsEmailAsync(portfolio.User, portfolio, Account.SALE_FEE,
+                    "You tried to sell " + sellStockViewModel.Shares.Value + " shares of " + stock.Ticker
+                    + ". Sale proceeds of " + sellStockViewModel.Proceeds.ToString("C") + " plus investment cash could not cover the sale fee.");
+                return await SaleFormWithErrorAsync(sellStockViewModel, portfolio,
+                    "Insufficient funds: investment cash plus sale proceeds must cover the $15.00 sale fee. Nothing was saved.");
+            }
+
+            String strOrderFacts = GetSaleOrderFacts(sellStockViewModel, portfolio, holdings);
+            if (bolConfirm == false || IsCurrentSaleReview(sellStockViewModel.ReviewToken, strOrderFacts) == false)
+            {
+                // NOT FROM CLASS: authenticate the reviewed inputs, balances, quote, and remaining lots for up to ten minutes.
+                sellStockViewModel.ReviewToken = _saleProtector.Protect(JsonSerializer.Serialize(new String[]
+                {
+                    DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture), strOrderFacts
+                }));
+                if (bolConfirm)
+                {
+                    ViewBag.ErrorMessage = "The order, shares, balance, or review changed or expired. Please review and confirm again. Nothing was saved.";
+                }
+                return View("ConfirmSale", sellStockViewModel);
+            }
+
+            //D21: preserve full proceeds and post the $15 fee separately; comments remain customer-entered.
+            Transaction deposit = new Transaction();
+            deposit.Account = portfolio;
+            deposit.Amount = sellStockViewModel.Proceeds;
+            deposit.TransactionDate = sellStockViewModel.SaleDate!.Value.Date;
+            deposit.TransactionType = TransactionType.Deposit;
+            deposit.Description = "Stock Sale - " + stock.StockName + "; Shares sold: " + sellStockViewModel.Shares.Value
+                + "; Purchase prices: " + String.Join(", ", sellStockViewModel.SaleLots.Select(s => s.SharesSold + " @ " + s.StockHolding.PurchasePrice.ToString("C")))
+                + "; Current price: " + quote.Price.ToString("C") + "; Total gain/loss after fee: " + sellStockViewModel.NetProfit.ToString("C");
+            deposit.Comments = sellStockViewModel.Comments;
+            deposit.ApprovalStatus = ApprovalStatus.Approved;
+            deposit.IsActive = true;
+
+            Transaction fee = new Transaction();
+            fee.Account = portfolio;
+            fee.Amount = -Account.SALE_FEE;
+            fee.TransactionDate = sellStockViewModel.SaleDate.Value.Date;
+            fee.TransactionType = TransactionType.Fee;
+            fee.Description = "Fee for sale of " + stock.Ticker;
+            fee.ApprovalStatus = ApprovalStatus.Approved;
+            fee.IsActive = true;
+
+            //HW5: navigation properties let EF fill the transaction foreign keys in one atomic save.
+            foreach (StockSale sale in sellStockViewModel.SaleLots)
+            {
+                sale.SaleTransaction = deposit;
+                sale.SaleFeeTransaction = fee;
+                _context.StockSales.Add(sale);
+            }
+            _context.Transactions.Add(deposit);
+            _context.Transactions.Add(fee);
+            portfolio.Balance = sellStockViewModel.CashAfter;
+            await _context.SaveChangesAsync();
+            return RedirectToAction("Details", new { id = portfolio.AccountID, message = "Your sale of "
+                + sellStockViewModel.Shares.Value + " shares of " + stock.Ticker + " was completed." });
+        }
+
+        //--PRESTON--
+        //P3: preserve inputs and regenerate current quotes after a failed review or confirmation.
+        private async Task<IActionResult> SaleFormWithErrorAsync(SellStockViewModel sellStockViewModel, Account portfolio, String strMessage)
+        {
+            await PopulateSaleFormAsync(sellStockViewModel, portfolio);
+            ViewBag.ErrorMessage = strMessage;
+            return View("Sell", sellStockViewModel);
+        }
+
+        //--PRESTON--
+        // NOT FROM CLASS: a protected JSON quote prevents posted prices or another customer's token from authorizing a sale.
+        private Decimal? ReadDisplayedSalePrice(SellStockViewModel sellStockViewModel, Account portfolio, Int32 intStockID)
+        {
+            try
+            {
+                if (sellStockViewModel.DisplayedQuotes.ContainsKey(intStockID) == false) return null;
+                String[]? fields = JsonSerializer.Deserialize<String[]>(
+                    _saleProtector.Unprotect(sellStockViewModel.DisplayedQuotes[intStockID]));
+                Decimal decPrice;
+                if (fields == null || fields.Length != 4 || fields[0] != portfolio.UserID
+                    || fields[1] != portfolio.AccountID.ToString(CultureInfo.InvariantCulture)
+                    || fields[2] != intStockID.ToString(CultureInfo.InvariantCulture)
+                    || Decimal.TryParse(fields[3], NumberStyles.Number, CultureInfo.InvariantCulture, out decPrice) == false)
+                {
+                    return null;
+                }
+                return decPrice;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        //--PRESTON--
+        //P3: bind the review to all inputs and the current FIFO inventory, not just the share count.
+        private String GetSaleOrderFacts(SellStockViewModel sellStockViewModel, Account portfolio, List<StockHolding> holdings)
+        {
+            List<String> facts = new List<String>
+            {
+                portfolio.UserID, portfolio.AccountID.ToString(CultureInfo.InvariantCulture),
+                sellStockViewModel.StockID!.Value.ToString(CultureInfo.InvariantCulture),
+                sellStockViewModel.Shares!.Value.ToString(CultureInfo.InvariantCulture),
+                sellStockViewModel.SaleDate!.Value.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                sellStockViewModel.Comments ?? "", sellStockViewModel.CurrentPrice.ToString(CultureInfo.InvariantCulture),
+                portfolio.Balance.ToString(CultureInfo.InvariantCulture)
+            };
+            foreach (StockHolding holding in holdings)
+            {
+                facts.Add(holding.StockHoldingID.ToString(CultureInfo.InvariantCulture));
+                facts.Add(holding.SharesRemaining.ToString(CultureInfo.InvariantCulture));
+                facts.Add(holding.PurchasePrice.ToString(CultureInfo.InvariantCulture));
+                facts.Add(holding.PurchaseDate.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
+            return JsonSerializer.Serialize(facts);
+        }
+
+        //--PRESTON--
+        // NOT FROM CLASS: only an authentic, matching review issued within ten minutes can reach SaveChanges.
+        private Boolean IsCurrentSaleReview(String? strToken, String strOrderFacts)
+        {
+            try
+            {
+                if (String.IsNullOrWhiteSpace(strToken)) return false;
+                String[]? fields = JsonSerializer.Deserialize<String[]>(_saleProtector.Unprotect(strToken));
+                DateTime datIssued;
+                return fields != null && fields.Length == 2 && fields[1] == strOrderFacts
+                    && DateTime.TryParse(fields[0], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out datIssued)
+                    && datIssued <= DateTime.UtcNow && datIssued >= DateTime.UtcNow.AddMinutes(-10);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        //--PRESTON--
+        // GET: Portfolio/LotDetails/5; customers see their own lots, staff may view any lot.
+        [HttpGet]
+        public async Task<IActionResult> LotDetails(Int32? id)
+        {
+            String strUserName = User.Identity?.Name ?? "";
+            if (User.IsInRole("Customer") && await HasAnyAccountAsync(strUserName) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please specify a purchase lot to view." });
+            }
+            StockHolding? holding = await _context.StockHoldings
+                .Include(h => h.Account).ThenInclude(a => a.User)
+                .Include(h => h.Stock).ThenInclude(s => s.StockType)
+                .Include(h => h.StockSales)
+                .FirstOrDefaultAsync(h => h.StockHoldingID == id);
+            if (holding == null || holding.Account.AccountType != AccountType.Stock)
+            {
+                return View("Error", new String[] { "This purchase lot does not exist in an investment account." });
+            }
+            if (User.IsInRole("Customer") && holding.Account.User.UserName != strUserName)
+            {
+                return View("Error", new String[] { "You are not authorized to view this purchase lot." });
+            }
+            SellStockViewModel sellStockViewModel = new SellStockViewModel();
+            sellStockViewModel.Portfolio = holding.Account;
+            sellStockViewModel.PortfolioID = holding.AccountID;
+            sellStockViewModel.Holding = holding;
+            sellStockViewModel.StockID = holding.StockID;
+            sellStockViewModel.CanTrade = User.IsInRole("Customer") && holding.Account.CanUse
+                && holding.Account.User.IsActive && holding.SharesRemaining > 0;
+            StockQuote? quote = await GetTradeQuoteAsync(holding.Stock.Ticker);
+            //D8: never substitute a zero price or calculate gains when the service is unavailable.
+            if (quote != null && quote.Price > 0)
+            {
+                sellStockViewModel.Quotes[holding.Stock.Ticker] = quote;
+                sellStockViewModel.PriceChange = quote.Price - holding.PurchasePrice;
+                if (holding.PurchasePrice > 0)
+                {
+                    sellStockViewModel.PriceChangePercent = sellStockViewModel.PriceChange.Value / holding.PurchasePrice * 100m;
+                }
+                sellStockViewModel.RemainingGainLoss = sellStockViewModel.PriceChange.Value * holding.SharesRemaining;
+            }
+            return View(sellStockViewModel);
+        }
+
+        //--PRESTON--
+        //P3: preserve separate lots in FIFO order and offer only securities with remaining shares.
+        private async Task PopulateSaleFormAsync(SellStockViewModel sellStockViewModel, Account portfolio)
+        {
+            sellStockViewModel.Portfolio = portfolio;
+            sellStockViewModel.Holdings = portfolio.StockHoldings.Where(h => h.SharesRemaining > 0).ToList();
+            sellStockViewModel.Quotes = new Dictionary<String, StockQuote>();
+            sellStockViewModel.DisplayedQuotes = new Dictionary<Int32, String>();
+            sellStockViewModel.ReviewToken = null;
+            List<Stock> stocks = sellStockViewModel.Holdings.Select(h => h.Stock)
+                .Distinct().OrderBy(s => s.StockName).ToList();
+            foreach (Stock stock in stocks)
+            {
+                StockQuote? quote = await GetTradeQuoteAsync(stock.Ticker);
+                if (quote != null && quote.Price > 0)
+                {
+                    sellStockViewModel.Quotes[stock.Ticker] = quote;
+                    // NOT FROM CLASS: authenticate the displayed quote's customer, portfolio, stock, and price.
+                    sellStockViewModel.DisplayedQuotes[stock.StockID] = _saleProtector.Protect(JsonSerializer.Serialize(new String[]
+                    {
+                        portfolio.UserID, portfolio.AccountID.ToString(CultureInfo.InvariantCulture),
+                        stock.StockID.ToString(CultureInfo.InvariantCulture), quote.Price.ToString(CultureInfo.InvariantCulture)
+                    }));
+                }
+            }
+            //HW4 SelectList: missing quotes stay visible in the table but cannot be selected for sale.
+            List<Stock> availableStocks = stocks.Where(s => sellStockViewModel.Quotes.ContainsKey(s.Ticker)).ToList();
+            ViewBag.SaleStocks = new SelectList(availableStocks, "StockID", "StockName", sellStockViewModel.StockID);
         }
 
         //--PRESTON--
@@ -277,7 +662,7 @@ namespace Group7LonghornBank.Controllers
             }
 
             //D8/Q33: get the price from the service again; never charge a posted price.
-            StockQuote? quote = await GetBuyQuoteAsync(stock.Ticker);
+            StockQuote? quote = await GetTradeQuoteAsync(stock.Ticker);
             if (quote == null || quote.Price <= 0)
             {
                 return await BuyFormWithErrorAsync(buyStockViewModel, portfolio,
@@ -490,7 +875,7 @@ namespace Group7LonghornBank.Controllers
             List<Task<StockQuote?>> quoteRequests = new List<Task<StockQuote?>>();
             foreach (Stock stock in buyStockViewModel.Stocks)
             {
-                quoteRequests.Add(GetBuyQuoteAsync(stock.Ticker));
+                quoteRequests.Add(GetTradeQuoteAsync(stock.Ticker));
             }
 
             // NOT FROM CLASS: Task.WhenAll overlaps quote requests so 21 slow prices don't make the customer wait through 21 separate timeouts.
@@ -514,7 +899,7 @@ namespace Group7LonghornBank.Controllers
 
         //--PRESTON--
         //D8: one failed quote must not stop the securities list or substitute a zero price.
-        private async Task<StockQuote?> GetBuyQuoteAsync(String strTicker)
+        private async Task<StockQuote?> GetTradeQuoteAsync(String strTicker)
         {
             try
             {
