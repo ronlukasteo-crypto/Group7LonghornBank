@@ -132,7 +132,7 @@ namespace Group7LonghornBank.Controllers
         //--SADIEN--
         // GET: /Account/Login
         [AllowAnonymous]
-        public async Task<IActionResult> Login(string returnUrl)
+        public async Task<IActionResult> Login(string? returnUrl)
         {
             if (User.Identity.IsAuthenticated) //user has been redirected here from a page they're not authorized to see
             {
@@ -149,7 +149,7 @@ namespace Group7LonghornBank.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public async Task<ActionResult> Login(LoginViewModel lvm, string returnUrl)
+        public async Task<ActionResult> Login(LoginViewModel lvm, string? returnUrl)
         {
             //S2: keep returnUrl in the form if the page is shown again after an error
             ViewBag.ReturnUrl = returnUrl;
