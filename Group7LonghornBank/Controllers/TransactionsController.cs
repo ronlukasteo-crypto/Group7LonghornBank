@@ -91,6 +91,155 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
+        // GET: Transactions/DetailedSearch/5
+        // The search form for one account (scaffolded Create-style view of the search view model)
+        public async Task<IActionResult> DetailedSearch(int? id)
+        {
+            //no id in the URL
+            if (id == null)
+            {
+                return View("Error", new String[] { "Please specify an account to search." });
+            }
+
+            Account? account = await _context.Accounts.Include(a => a.User).FirstOrDefaultAsync(a => a.AccountID == id);
+
+            //id doesn't match a record
+            if (account == null)
+            {
+                return View("Error", new String[] { "This account does not exist in the database." });
+            }
+
+            //customers may only search their own accounts; employees and admins may search any
+            if (User.IsInRole("Customer") && account.User.UserName != User.Identity!.Name)
+            {
+                return View("Error", new String[] { "You are not authorized to search this account." });
+            }
+
+            TransactionSearchViewModel tsvm = new TransactionSearchViewModel();
+            tsvm.AccountID = account.AccountID;
+
+            ViewBag.AccountName = account.AccountName;
+            return View(tsvm);
+        }
+
+        //--LUKAS--
+        // GET: Transactions/DisplaySearchResults
+        // Filters this account's active transactions with LINQ and reuses the AccountDetail page to show them (HW4 pattern)
+        public async Task<IActionResult> DisplaySearchResults(TransactionSearchViewModel tsvm)
+        {
+            //load the account with its owner and transactions
+            Account? account = await _context.Accounts
+                                    .Include(a => a.User)
+                                    .Include(a => a.Transactions)
+                                    .FirstOrDefaultAsync(a => a.AccountID == tsvm.AccountID);
+
+            //the account id came from a hidden field, so check it exists
+            if (account == null)
+            {
+                return View("Error", new String[] { "This account does not exist in the database." });
+            }
+
+            //customers may only search their own accounts; employees and admins may search any
+            if (User.IsInRole("Customer") && account.User.UserName != User.Identity!.Name)
+            {
+                return View("Error", new String[] { "You are not authorized to search this account." });
+            }
+
+            //a range error (for example a negative amount) sends the customer back to the form
+            if (ModelState.IsValid == false)
+            {
+                ViewBag.AccountName = account.AccountName;
+                return View("DetailedSearch", tsvm);
+            }
+
+            //D23: start with every active transaction for this account
+            var query = from t in _context.Transactions
+                        where t.AccountID == tsvm.AccountID && t.IsActive == true
+                        select t;
+
+            //text: skip the filter when the box is blank
+            if (String.IsNullOrEmpty(tsvm.SearchDescription) == false)
+            {
+                query = query.Where(t => t.Description != null && t.Description.Contains(tsvm.SearchDescription));
+            }
+
+            //dropdown: null means "All Types"
+            if (tsvm.SelectedType != null)
+            {
+                query = query.Where(t => t.TransactionType == tsvm.SelectedType);
+            }
+
+            //D24: the amount range compares the absolute amount and includes both ends
+            if (tsvm.AmountFrom.HasValue)
+            {
+                query = query.Where(t => Math.Abs(t.Amount) >= tsvm.AmountFrom.Value);
+            }
+            if (tsvm.AmountTo.HasValue)
+            {
+                query = query.Where(t => Math.Abs(t.Amount) <= tsvm.AmountTo.Value);
+            }
+
+            //transaction number: exact match
+            if (tsvm.TransactionNumber.HasValue)
+            {
+                query = query.Where(t => t.TransactionID == tsvm.TransactionNumber.Value);
+            }
+
+            //dates include both end days ("to" includes the whole day)
+            if (tsvm.DateFrom.HasValue)
+            {
+                query = query.Where(t => t.TransactionDate >= tsvm.DateFrom.Value.Date);
+            }
+            if (tsvm.DateTo.HasValue)
+            {
+                query = query.Where(t => t.TransactionDate < tsvm.DateTo.Value.Date.AddDays(1));
+            }
+
+            List<Transaction> selectedTransactions = await query.ToListAsync();
+
+            //sorting chosen on the search page. It happens in memory because the amount shown to the customer is
+            //SignedAmount (a calculated property the database can't sort by), and the lists are small.
+            Boolean bolAscending = (tsvm.SortDirection == "Ascending");
+            switch (tsvm.SortBy)
+            {
+                case "Number":
+                    selectedTransactions = bolAscending
+                        ? selectedTransactions.OrderBy(t => t.TransactionID).ToList()
+                        : selectedTransactions.OrderByDescending(t => t.TransactionID).ToList();
+                    break;
+                case "Type":
+                    selectedTransactions = bolAscending
+                        ? selectedTransactions.OrderBy(t => t.TransactionType.ToString()).ToList()
+                        : selectedTransactions.OrderByDescending(t => t.TransactionType.ToString()).ToList();
+                    break;
+                case "Description":
+                    selectedTransactions = bolAscending
+                        ? selectedTransactions.OrderBy(t => t.Description).ToList()
+                        : selectedTransactions.OrderByDescending(t => t.Description).ToList();
+                    break;
+                case "Amount":
+                    selectedTransactions = bolAscending
+                        ? selectedTransactions.OrderBy(t => t.SignedAmount).ToList()
+                        : selectedTransactions.OrderByDescending(t => t.SignedAmount).ToList();
+                    break;
+                default:
+                    //Date, with the transaction number as a tie-breaker
+                    selectedTransactions = bolAscending
+                        ? selectedTransactions.OrderBy(t => t.TransactionDate).ThenBy(t => t.TransactionID).ToList()
+                        : selectedTransactions.OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.TransactionID).ToList();
+                    break;
+            }
+
+            //"Displaying X of Y Transactions": Y counts every active transaction on this account
+            ViewBag.AllTransactions = account.Transactions.Count(t => t.IsActive == true);
+            ViewBag.SelectedTransactions = selectedTransactions.Count;
+
+            //reuse the account detail page to show the results
+            AccountDetailViewModel advm = BuildAccountDetailViewModel(account, selectedTransactions);
+            return View("AccountDetail", advm);
+        }
+
+        //--LUKAS--
         // GET: Transactions/Details/5
         // One transaction with its account(s) and any disputes (spec: transaction detail page)
         public async Task<IActionResult> Details(int? id)
