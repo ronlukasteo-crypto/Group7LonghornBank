@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Group7LonghornBank.Models;
 using Group7LonghornBank.DAL;
 using System;
+using System.Data;
 
 namespace Group7LonghornBank.Controllers
 {
@@ -16,17 +17,32 @@ namespace Group7LonghornBank.Controllers
         private readonly AppDbContext _context;
         private readonly UserManager<AppUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly ILogger<SeedController> _logger;
 
-        public SeedController(AppDbContext db, UserManager<AppUser> um, RoleManager<IdentityRole> rm)
+        public SeedController(AppDbContext db, UserManager<AppUser> um, RoleManager<IdentityRole> rm,
+            ILogger<SeedController> logger)
         {
             _context = db;
             _userManager = um;
             _roleManager = rm;
+            _logger = logger;
         }
 
         [HttpGet]
+        [AllowAnonymous]
         public async Task<IActionResult> Index()
         {
+            if (!User.IsInRole("Admin"))
+            {
+                if (await _context.Users.AnyAsync())
+                {
+                    return User.Identity?.IsAuthenticated == true ? Forbid() : Challenge();
+                }
+
+                ViewBag.FirstRun = true;
+                return View();
+            }
+
             // Counts panel: current row count next to the expected count for every table
             List<SeedCountRow> counts = new List<SeedCountRow>();
             counts.Add(new SeedCountRow { TableName = "Customers (UserType = Customer)", Actual = await _context.Users.CountAsync(u => u.UserType == UserType.Customer), Expected = 51 });
@@ -45,6 +61,35 @@ namespace Group7LonghornBank.Controllers
 
             ViewBag.Counts = counts;
             return View();
+        }
+
+        [HttpPost]
+        [AllowAnonymous]
+        public async Task<IActionResult> Bootstrap()
+        {
+            try
+            {
+                // Keep the empty-user check and account creation together. The seeder can
+                // assign roles to existing matching emails, so first-run setup needs an empty Users table.
+                await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (await _context.Users.AnyAsync())
+                {
+                    return RedirectToAction(nameof(Index));
+                }
+
+                await Seeding.SeedRoles.AddAllRoles(_roleManager);
+                await Seeding.SeedUsers.SeedAllUsers(_userManager, _context);
+                await transaction.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "First-run seeding failed.");
+                ViewBag.FirstRun = true;
+                ViewBag.BootstrapError = "Setup could not finish. Refresh this page to check whether it is still available, then try again.";
+                return View(nameof(Index));
+            }
+
+            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Index), "Seed") });
         }
 
         [HttpPost]

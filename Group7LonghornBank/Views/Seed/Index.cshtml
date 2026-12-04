@@ -12,6 +12,20 @@
     };
 }
 
+@if (ViewBag.FirstRun == true)
+{
+    <h2>Set up the bank</h2>
+    <p>Create the roles and starter users, then sign in with a seeded administrator account to finish seeding.</p>
+    @if (ViewBag.BootstrapError != null)
+    {
+        <p class="alert alert-danger" role="alert">@ViewBag.BootstrapError</p>
+    }
+    <form asp-action="Bootstrap" method="post">
+        <button type="submit" class="btn btn-primary">Seed Roles and Users</button>
+    </form>
+    return;
+}
+
 <h2>Seed the roles and data in this order</h2>
 <div class="d-flex flex-wrap gap-2 mb-3">
     @for (var i = 0; i < seedSteps.Length; i++)
