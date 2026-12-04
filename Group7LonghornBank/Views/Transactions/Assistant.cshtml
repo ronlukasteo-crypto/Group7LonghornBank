@@ -1,0 +1,58 @@
+@model AssistantViewModel
+
+@{
+    ViewData["Title"] = "AI Transaction Assistant";
+}
+
+<h1>AI Transaction Assistant</h1>
+<p>Describe a transfer between your accounts or a stock purchase. Your request only prepares the regular form for review.</p>
+
+<form asp-action="Assistant" method="post" class="mb-3">
+    <label asp-for="Request" class="form-label"></label>
+    <textarea asp-for="Request" class="form-control" rows="3" maxlength="500" aria-describedby="request-help"></textarea>
+    <div id="request-help" class="form-text">
+        Try “Transfer $10 from my savings to my checking” or “Buy 10 shares of AAPL using my checking account.”
+        If you have several matching accounts, include the last four digits.
+        Leave out passwords, full account numbers, and other personal details.
+    </div>
+    <span asp-validation-for="Request" class="text-danger"></span>
+    <button type="submit" class="btn btn-primary mt-2">Prepare Transaction</button>
+</form>
+
+@if (Model.Message != null)
+{
+    <div class="alert alert-info" role="status">@Model.Message</div>
+}
+
+@if (Model.FromAccount != null && Model.ToAccount != null && Model.Amount.HasValue)
+{
+    <section class="alert alert-info" aria-labelledby="ai-transfer">
+        <h2 id="ai-transfer" class="h5">AI-generated - please review</h2>
+        <p>
+            Transfer @Model.Amount.Value.ToString("C") from @Model.FromAccount.AccountName (@Model.FromAccount.MaskedNumber)
+            to @Model.ToAccount.AccountName (@Model.ToAccount.MaskedNumber).
+        </p>
+        <a asp-action="Transfer" asp-route-fromAccountId="@Model.FromAccount.AccountID"
+           asp-route-toAccountId="@Model.ToAccount.AccountID" asp-route-amount="@Model.Amount"
+           class="btn btn-primary">Review Transfer</a>
+    </section>
+}
+else if (Model.FromAccount != null && Model.Security != null && Model.PortfolioId.HasValue && Model.Shares.HasValue)
+{
+    <section class="alert alert-info" aria-labelledby="ai-purchase">
+        <h2 id="ai-purchase" class="h5">AI-generated - please review</h2>
+        <p>
+            Buy @Model.Shares shares of @Model.Security.StockName (@Model.Security.Ticker)
+            using @Model.FromAccount.AccountName (@Model.FromAccount.MaskedNumber).
+        </p>
+        <a asp-controller="Portfolio" asp-action="Buy" asp-route-id="@Model.PortfolioId"
+           asp-route-stockId="@Model.Security.StockID" asp-route-shares="@Model.Shares"
+           asp-route-fundingAccountId="@Model.FromAccount.AccountID" class="btn btn-primary">Review Purchase</a>
+    </section>
+}
+
+<p>
+    <a asp-action="Transfer">Use the regular transfer form</a> |
+    <a asp-controller="Portfolio" asp-action="Index">Go to investments</a> |
+    <a asp-controller="BankAccounts" asp-action="Index">Cancel</a>
+</p>

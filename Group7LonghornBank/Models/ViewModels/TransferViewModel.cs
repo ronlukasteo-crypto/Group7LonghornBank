@@ -37,6 +37,8 @@ namespace Group7LonghornBank.Models
         [Display(Name = "IRA fee option")]
         public FeeOption? FeeOption { get; set; }
 
+        public String? ReviewToken { get; set; }
+
         //----- everything below is calculated by the controller for the confirmation page; never posted -----
         //[BindNever] keeps these out of model binding and validation, because the browser never sends them
 

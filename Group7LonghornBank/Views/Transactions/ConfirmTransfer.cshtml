@@ -50,6 +50,7 @@
     <input type="hidden" asp-for="TransactionDate" />
     <input type="hidden" asp-for="Comments" />
     <input type="hidden" asp-for="FeeOption" />
+    <input type="hidden" asp-for="ReviewToken" />
 
     <input type="submit" id="btnConfirm" value="Confirm Transfer" class="btn btn-success" />
     <a asp-action="Transfer" asp-route-fromAccountId="@Model.FromAccountID" asp-route-toAccountId="@Model.ToAccountID" asp-route-amount="@Model.Amount" class="btn btn-secondary">Cancel</a>
