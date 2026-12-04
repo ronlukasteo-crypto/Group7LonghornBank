@@ -95,6 +95,13 @@ namespace Group7LonghornBank.Controllers
                 ModelState.AddModelError("StockName", "Please enter a security name.");
             }
 
+            // Verify the ticker before opening a database transaction.
+            if (ModelState.IsValid && await GetCatalogueQuoteAsync(stock.Ticker) is not { Price: > 0 })
+            {
+                ModelState.AddModelError(nameof(Stock.Ticker),
+                    "A current quote could not verify this ticker. Check the symbol or try again when quotes are available.");
+            }
+
             try
             {
                 // NOT FROM CLASS: serializable isolation keeps simultaneous duplicate checks and inserts together.

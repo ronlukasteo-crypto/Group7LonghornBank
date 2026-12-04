@@ -81,6 +81,7 @@
                 <th>Remaining Shares</th>
                 <th>Current Price</th>
                 <th>Market Value</th>
+                <th>Funding Record</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -109,10 +110,16 @@
                         <td>Unavailable</td>
                     }
                     <td>
+                        <a asp-controller="Transactions" asp-action="Details" asp-route-id="@holding.PurchaseTransactionID">
+                            @holding.PurchaseTransaction.Account.AccountName
+                            @holding.PurchaseTransaction.Account.MaskedNumber / #@holding.PurchaseTransactionID
+                        </a>
+                    </td>
+                    <td>
                         <a asp-action="LotDetails" asp-route-id="@holding.StockHoldingID">Details</a>
                         @if (Model.CanTrade)
                         {
-                            <a asp-action="Sell" asp-route-id="@Model.Portfolio.AccountID">Sell</a>
+                            <a asp-action="Sell" asp-route-id="@Model.Portfolio.AccountID" asp-route-stockId="@holding.StockID">Sell</a>
                         }
                     </td>
                 </tr>
@@ -136,6 +143,7 @@
                 <th>Transaction Number</th>
                 <th>Date</th>
                 <th>Type</th>
+                <th>Description</th>
                 <th>Amount</th>
                 <th>Approval Status</th>
             </tr>
@@ -147,6 +155,7 @@
                     <td><a asp-controller="Transactions" asp-action="Details" asp-route-id="@transaction.TransactionID">@transaction.TransactionID - View</a></td>
                     <td>@Html.DisplayFor(modelItem => transaction.TransactionDate)</td>
                     <td>@Html.DisplayFor(modelItem => transaction.TransactionType)</td>
+                    <td>@transaction.Description</td>
                     <td>@transaction.SignedAmount.ToString("C")</td>
                     <td>@Html.DisplayFor(modelItem => transaction.ApprovalStatus)</td>
                 </tr>
@@ -155,6 +164,59 @@
     </table>
 </div>
 <p><a asp-controller="Transactions" asp-action="AccountDetail" asp-route-id="@Model.Portfolio.AccountID" class="btn btn-secondary">All Cash Transactions</a></p>
+
+<h3 id="sale-history">Sale History</h3>
+@if (Model.SaleHistory.Count == 0)
+{
+    <p>No sales have been recorded.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Sale Date</th>
+                    <th scope="col">Security</th>
+                    <th scope="col">Shares Sold</th>
+                    <th scope="col">Price per Share</th>
+                    <th scope="col">FIFO Cost</th>
+                    <th scope="col">Gain or Loss Before Fee</th>
+                    <th scope="col">Linked Records</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var sale in Model.SaleHistory)
+                {
+                    var firstLot = sale.First();
+                    var stock = firstLot.StockHolding.Stock;
+                    var fifoCost = sale.Sum(lot => lot.SharesSold * lot.StockHolding.PurchasePrice);
+                    var proceeds = sale.Sum(lot => lot.SharesSold * lot.SalePrice);
+                    <tr>
+                        <td>@firstLot.SaleDate.ToString("MM/dd/yyyy")</td>
+                        <td>@stock.StockName (@stock.Ticker)</td>
+                        <td>@sale.Sum(lot => lot.SharesSold)</td>
+                        <td>@firstLot.SalePrice.ToString("C")</td>
+                        <td>@fifoCost.ToString("C")</td>
+                        <td>@((proceeds - fifoCost).ToString("C"))</td>
+                        <td>
+                            <a asp-controller="Transactions" asp-action="Details" asp-route-id="@sale.Key">Deposit #@sale.Key</a>
+                            <a asp-controller="Transactions" asp-action="Details" asp-route-id="@firstLot.SaleFeeTransactionID">Fee #@firstLot.SaleFeeTransactionID</a>
+                            @foreach (var lot in sale)
+                            {
+                                <a asp-action="LotDetails" asp-route-id="@lot.StockHoldingID">Lot #@lot.StockHoldingID</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.HasMoreSales)
+    {
+        <p><a asp-action="Details" asp-route-id="@Model.Portfolio.AccountID" asp-route-showAllSales="true" asp-fragment="sale-history">View all sale history</a></p>
+    }
+}
 
 @* --PRESTON-- *@
 @if (User.IsInRole("Customer"))

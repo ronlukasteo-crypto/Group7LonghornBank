@@ -22,6 +22,8 @@ namespace Group7LonghornBank.Models
         public Decimal? StockValue { get; set; }
         public Decimal? TotalValue { get; set; }
         public List<Transaction> RecentCashTransactions { get; set; } = new List<Transaction>();
+        public List<IGrouping<int, StockSale>> SaleHistory { get; set; } = new List<IGrouping<int, StockSale>>();
+        public bool HasMoreSales { get; set; }
         public Boolean CanTrade { get; set; }
     }
 }

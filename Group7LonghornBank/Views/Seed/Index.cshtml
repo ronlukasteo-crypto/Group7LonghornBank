@@ -1,17 +1,30 @@
-﻿<h2>Press these buttons, in order, to seed the roles and data!</h2>
+﻿@{
+    var seedSteps = new (string Action, string Label)[]
+    {
+        ("SeedRoles", "Seed Roles"),
+        ("SeedUsers", "Seed Users"),
+        ("SeedStockTypes", "Seed Stock Types"),
+        ("SeedStocks", "Seed Stocks"),
+        ("SeedAccounts", "Seed Accounts"),
+        ("SeedTransactions", "Seed Transactions"),
+        ("SeedStockHoldings", "Seed Stock Holdings"),
+        ("SeedDisputes", "Seed Disputes")
+    };
+}
 
-<p>
-    <a asp-action="SeedRoles" asp-controller="Seed" class="btn btn-primary">1. Seed Roles</a>
-    <a asp-action="SeedUsers" asp-controller="Seed" class="btn btn-info">2. Seed Users</a>
-    <a asp-action="SeedStockTypes" asp-controller="Seed" class="btn btn-primary">3. Seed Stock Types</a>
-    <a asp-action="SeedStocks" asp-controller="Seed" class="btn btn-info">4. Seed Stocks</a>
-    <a asp-action="SeedAccounts" asp-controller="Seed" class="btn btn-primary">5. Seed Accounts</a>
-    <a asp-action="SeedTransactions" asp-controller="Seed" class="btn btn-info">6. Seed Transactions</a>
-    <a asp-action="SeedStockHoldings" asp-controller="Seed" class="btn btn-primary">7. Seed Stock Holdings</a>
-    <a asp-action="SeedDisputes" asp-controller="Seed" class="btn btn-info">8. Seed Disputes</a>
-</p>
+<h2>Seed the roles and data in this order</h2>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    @for (var i = 0; i < seedSteps.Length; i++)
+    {
+        var step = seedSteps[i];
+        <form asp-action="@step.Action" method="post">
+            <button type="submit" class="btn btn-primary">@(i + 1). @step.Label</button>
+        </form>
+    }
+</div>
 
 <h3>Row counts</h3>
+<p>Matching counts confirm table sizes only. Compare the actual records with the Canvas seed data before submission.</p>
 
 <table class="table">
     <thead>
@@ -19,7 +32,7 @@
             <th>Table</th>
             <th>Current</th>
             <th>Expected</th>
-            <th>Match?</th>
+            <th>Count matches?</th>
         </tr>
     </thead>
     <tbody>

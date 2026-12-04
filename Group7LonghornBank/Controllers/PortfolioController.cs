@@ -81,7 +81,7 @@ namespace Group7LonghornBank.Controllers
 
         //--PRESTON--
         // GET: Portfolio/Details/5
-        public async Task<IActionResult> Details(Int32? id, String? message)
+        public async Task<IActionResult> Details(Int32? id, String? message, bool showAllSales = false)
         {
             String strUserName = User.Identity?.Name ?? "";
 
@@ -144,6 +144,15 @@ namespace Group7LonghornBank.Controllers
             portfolioDetailViewModel.RecentCashTransactions = portfolio.Transactions
                 .Where(t => t.IsActive).OrderByDescending(t => t.TransactionDate)
                 .ThenByDescending(t => t.TransactionID).Take(10).ToList();
+
+            const int recentSaleCount = 5;
+            var sales = portfolio.StockHoldings.SelectMany(holding => holding.StockSales)
+                .OrderByDescending(sale => sale.SaleDate)
+                .ThenByDescending(sale => sale.SaleTransactionID)
+                .GroupBy(sale => sale.SaleTransactionID)
+                .ToList();
+            portfolioDetailViewModel.SaleHistory = showAllSales ? sales : sales.Take(recentSaleCount).ToList();
+            portfolioDetailViewModel.HasMoreSales = !showAllSales && sales.Count > recentSaleCount;
 
             //D10-D12: employees/admins and customers in view-only mode never see trading actions.
             portfolioDetailViewModel.CanTrade = User.IsInRole("Customer") && portfolio.CanUse && portfolio.User.IsActive;
@@ -595,7 +604,7 @@ namespace Group7LonghornBank.Controllers
             fee.Amount = -Account.SALE_FEE;
             fee.TransactionDate = sellStockViewModel.SaleDate.Value.Date;
             fee.TransactionType = TransactionType.Fee;
-            fee.Description = "Fee for sale of " + stock.Ticker;
+            fee.Description = "Fee for sale of " + stock.StockName;
             fee.ApprovalStatus = ApprovalStatus.Approved;
             fee.IsActive = true;
 
@@ -707,6 +716,7 @@ namespace Group7LonghornBank.Controllers
             StockHolding? holding = await _context.StockHoldings
                 .Include(h => h.Account).ThenInclude(a => a.User)
                 .Include(h => h.Stock).ThenInclude(s => s.StockType)
+                .Include(h => h.PurchaseTransaction).ThenInclude(t => t.Account)
                 .Include(h => h.StockSales)
                 .FirstOrDefaultAsync(h => h.StockHoldingID == id);
             if (holding == null || holding.Account.AccountType != AccountType.Stock)
@@ -991,7 +1001,7 @@ namespace Group7LonghornBank.Controllers
             fee.Amount = -Account.PURCHASE_FEE;
             fee.TransactionDate = buyStockViewModel.TransactionDate.Value.Date;
             fee.TransactionType = TransactionType.Fee;
-            fee.Description = "Fee: " + stock.Ticker;
+            fee.Description = "Fee: " + stock.StockName;
             fee.ApprovalStatus = ApprovalStatus.Approved;
             fee.IsActive = true;
 
@@ -1180,7 +1190,7 @@ namespace Group7LonghornBank.Controllers
                 .Include(a => a.StockHoldings).ThenInclude(h => h.Stock).ThenInclude(s => s.StockType)
                 .Include(a => a.StockHoldings).ThenInclude(h => h.StockSales)
                 .Include(a => a.StockHoldings).ThenInclude(h => h.FeeTransaction)
-                .Include(a => a.StockHoldings).ThenInclude(h => h.PurchaseTransaction)
+                .Include(a => a.StockHoldings).ThenInclude(h => h.PurchaseTransaction).ThenInclude(t => t.Account)
                 .FirstOrDefaultAsync(a => a.AccountID == intAccountID && a.AccountType == AccountType.Stock);
 
             //P0 contract: use the same FIFO order everywhere, including lots bought on the same day.

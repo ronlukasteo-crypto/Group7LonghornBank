@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 //TODO: Change these using statements to match your project
 using Group7LonghornBank.DAL;
@@ -221,6 +222,11 @@ namespace Group7LonghornBank.Controllers
         //S3: "My Profile" page for any signed-in user. message comes from a redirect after a successful change.
         public async Task<IActionResult> Index(String message)
         {
+            if (await NeedsFirstAccountAsync())
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             //get the logged-in user from the database
             AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
 
@@ -237,6 +243,11 @@ namespace Group7LonghornBank.Controllers
         //S3: fill the form with the user's current values
         public async Task<IActionResult> EditProfile()
         {
+            if (await NeedsFirstAccountAsync())
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
 
             //map the domain model to the view model (only the fields that may be edited)
@@ -260,6 +271,11 @@ namespace Group7LonghornBank.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditProfile(EditProfileViewModel epvm)
         {
+            if (await NeedsFirstAccountAsync())
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             //always load the user from the database, never from hidden fields the user could change
             AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
 
@@ -331,8 +347,13 @@ namespace Group7LonghornBank.Controllers
 
         //Logic for change password
         // GET: /Account/ChangePassword
-        public ActionResult ChangePassword()
+        public async Task<IActionResult> ChangePassword()
         {
+            if (await NeedsFirstAccountAsync())
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             return View();
         }
 
@@ -343,6 +364,11 @@ namespace Group7LonghornBank.Controllers
         [ValidateAntiForgeryToken]
         public async Task<ActionResult> ChangePassword(ChangePasswordViewModel cpvm)
         {
+            if (await NeedsFirstAccountAsync())
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             //if user forgot a field, send them back to 
             //change password page to try again
             if (ModelState.IsValid == false)
@@ -378,6 +404,12 @@ namespace Group7LonghornBank.Controllers
                 //send the user back to the change password page to try again
                 return View(cpvm);
             }
+        }
+
+        private async Task<bool> NeedsFirstAccountAsync()
+        {
+            return User.IsInRole("Customer")
+                && !await _context.Accounts.AnyAsync(account => account.User.UserName == User.Identity!.Name);
         }
 
         //--SADIEN--

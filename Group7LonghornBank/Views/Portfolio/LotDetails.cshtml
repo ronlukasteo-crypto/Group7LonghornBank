@@ -23,6 +23,13 @@
     <dd class="col-sm-8">@holding.SharesRemaining</dd>
     <dt class="col-sm-4">Purchase Price per Share</dt>
     <dd class="col-sm-8">@holding.PurchasePrice.ToString("C")</dd>
+    <dt class="col-sm-4">Funding Record</dt>
+    <dd class="col-sm-8">
+        <a asp-controller="Transactions" asp-action="Details" asp-route-id="@holding.PurchaseTransactionID">
+            @holding.PurchaseTransaction.Account.AccountName
+            @holding.PurchaseTransaction.Account.MaskedNumber / #@holding.PurchaseTransactionID
+        </a>
+    </dd>
     <dt class="col-sm-4">Current Price per Share</dt>
     <dd class="col-sm-8">
         @if (Model.Quotes.ContainsKey(holding.Stock.Ticker))

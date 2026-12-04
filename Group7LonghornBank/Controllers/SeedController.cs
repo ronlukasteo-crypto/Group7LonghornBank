@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,8 @@ using System;
 
 namespace Group7LonghornBank.Controllers
 {
+    [Authorize(Roles = "Admin")]
+    [AutoValidateAntiforgeryToken]
     public class SeedController : Controller
     {
         private readonly AppDbContext _context;
@@ -21,6 +24,7 @@ namespace Group7LonghornBank.Controllers
             _roleManager = rm;
         }
 
+        [HttpGet]
         public async Task<IActionResult> Index()
         {
             // Counts panel: current row count next to the expected count for every table
@@ -43,41 +47,49 @@ namespace Group7LonghornBank.Controllers
             return View();
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedRoles()
         {
             return await RunSeedStep(() => Seeding.SeedRoles.AddAllRoles(_roleManager));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedUsers()
         {
             return await RunSeedStep(() => Seeding.SeedUsers.SeedAllUsers(_userManager, _context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedStockTypes()
         {
             return await RunSeedStep(() => Seeding.SeedStockTypes.SeedAllStockTypes(_context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedStocks()
         {
             return await RunSeedStep(() => Seeding.SeedStocks.SeedAllStocks(_context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedAccounts()
         {
             return await RunSeedStep(() => Seeding.SeedAccounts.SeedAllAccounts(_userManager, _context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedTransactions()
         {
             return await RunSeedStep(() => Seeding.SeedTransactions.SeedAllTransactions(_context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedStockHoldings()
         {
             return await RunSeedStep(() => Seeding.SeedStockHoldings.SeedAllStockHoldings(_context));
         }
 
+        [HttpPost]
         public async Task<IActionResult> SeedDisputes()
         {
             return await RunSeedStep(() => Seeding.SeedDisputes.SeedAllDisputes(_userManager, _context));

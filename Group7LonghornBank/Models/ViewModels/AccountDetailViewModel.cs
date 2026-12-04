@@ -14,6 +14,8 @@ namespace Group7LonghornBank.Models
         //the transactions to list: all active ones on the detail page, or the filtered ones after a search
         public List<Transaction> Transactions { get; set; } = new List<Transaction>();
 
+        public TransactionSearchViewModel Search { get; set; } = new TransactionSearchViewModel();
+
         //deposits waiting for admin approval (D1); they are not in the available balance yet
         public List<Transaction> PendingDeposits { get; set; } = new List<Transaction>();
 

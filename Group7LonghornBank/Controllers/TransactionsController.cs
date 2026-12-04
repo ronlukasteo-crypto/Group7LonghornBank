@@ -75,51 +75,15 @@ namespace Group7LonghornBank.Controllers
             }
 
             //D23: inactive (removed) transactions never appear; default sort is date, newest first
-            List<Transaction> activeTransactions = account.Transactions
-                                                    .Where(t => t.IsActive == true)
-                                                    .OrderByDescending(t => t.TransactionDate)
-                                                    .ThenByDescending(t => t.TransactionID)
-                                                    .ToList();
-
-            AccountDetailViewModel advm = BuildAccountDetailViewModel(account, activeTransactions);
-
-            //"Displaying X of Y Transactions": nothing is filtered yet, so X equals Y
-            ViewBag.AllTransactions = account.Transactions.Count(t => t.IsActive == true);
-            ViewBag.SelectedTransactions = activeTransactions.Count;
-
-            return View(advm);
+            return ShowAccountTransactions(account);
         }
 
         //--LUKAS--
         // GET: Transactions/DetailedSearch/5
-        // The search form for one account (scaffolded Create-style view of the search view model)
-        public async Task<IActionResult> DetailedSearch(int? id)
+        // Keep existing search bookmarks working with the form now on Account Detail.
+        public IActionResult DetailedSearch(int? id)
         {
-            //no id in the URL
-            if (id == null)
-            {
-                return View("Error", new String[] { "Please specify an account to search." });
-            }
-
-            Account? account = await _context.Accounts.Include(a => a.User).FirstOrDefaultAsync(a => a.AccountID == id);
-
-            //id doesn't match a record
-            if (account == null)
-            {
-                return View("Error", new String[] { "This account does not exist in the database." });
-            }
-
-            //customers may only search their own accounts; employees and admins may search any
-            if (User.IsInRole("Customer") && account.User.UserName != User.Identity!.Name)
-            {
-                return View("Error", new String[] { "You are not authorized to search this account." });
-            }
-
-            TransactionSearchViewModel tsvm = new TransactionSearchViewModel();
-            tsvm.AccountID = account.AccountID;
-
-            ViewBag.AccountName = account.AccountName;
-            return View(tsvm);
+            return RedirectToAction(nameof(AccountDetail), null, new { id }, "transaction-search");
         }
 
         //--LUKAS--
@@ -148,8 +112,7 @@ namespace Group7LonghornBank.Controllers
             //a range error (for example a negative amount) sends the customer back to the form
             if (ModelState.IsValid == false)
             {
-                ViewBag.AccountName = account.AccountName;
-                return View("DetailedSearch", tsvm);
+                return ShowAccountTransactions(account, tsvm);
             }
 
             //D23: start with every active transaction for this account
@@ -230,13 +193,22 @@ namespace Group7LonghornBank.Controllers
                     break;
             }
 
-            //"Displaying X of Y Transactions": Y counts every active transaction on this account
+            return ShowAccountTransactions(account, tsvm, selectedTransactions);
+        }
+
+        private IActionResult ShowAccountTransactions(Account account,
+            TransactionSearchViewModel? search = null, List<Transaction>? selectedTransactions = null)
+        {
+            selectedTransactions ??= account.Transactions.Where(t => t.IsActive)
+                .OrderByDescending(t => t.TransactionDate)
+                .ThenByDescending(t => t.TransactionID)
+                .ToList();
             ViewBag.AllTransactions = account.Transactions.Count(t => t.IsActive == true);
             ViewBag.SelectedTransactions = selectedTransactions.Count;
 
-            //reuse the account detail page to show the results
-            AccountDetailViewModel advm = BuildAccountDetailViewModel(account, selectedTransactions);
-            return View("AccountDetail", advm);
+            AccountDetailViewModel model = BuildAccountDetailViewModel(account, selectedTransactions);
+            model.Search = search ?? new TransactionSearchViewModel { AccountID = account.AccountID };
+            return View(nameof(AccountDetail), model);
         }
 
         //--LUKAS--
