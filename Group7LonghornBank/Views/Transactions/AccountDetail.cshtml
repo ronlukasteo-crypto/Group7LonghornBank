@@ -62,7 +62,8 @@
     {
         <a asp-action="Deposit" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Deposit</a>
         <a asp-action="Withdraw" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Withdraw</a>
-        <a asp-action="Transfer" asp-route-accountId="@Model.Account.AccountID" class="btn btn-success">Transfer</a>
+        @* --SADIEN-- (S8 fix) Transfer expects fromAccountId, so this account is preselected *@
+        <a asp-action="Transfer" asp-route-fromAccountId="@Model.Account.AccountID" class="btn btn-success">Transfer</a>
     }
     <a asp-action="DetailedSearch" asp-route-id="@Model.Account.AccountID" class="btn btn-secondary">Search Transactions</a>
 </p>

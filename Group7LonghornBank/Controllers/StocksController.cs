@@ -34,6 +34,13 @@ namespace Group7LonghornBank.Controllers
         //GET: Stocks/Index. Include loads each security's related type for the table.
         public async Task<IActionResult> Index(String? message)
         {
+            //--SADIEN-- (S8 fix) "must apply first": a customer with no accounts goes to Apply (same gate as the other customer pages)
+            if (User.IsInRole("Customer") &&
+                await _context.Accounts.AnyAsync(a => a.User.UserName == User.Identity.Name) == false)
+            {
+                return RedirectToAction("Apply", "BankAccounts");
+            }
+
             List<Stock> stocks = await _context.Stocks.Include(s => s.StockType)
                 .OrderBy(s => s.Ticker).ToListAsync();
             List<Task<StockQuote?>> quoteRequests = new List<Task<StockQuote?>>();

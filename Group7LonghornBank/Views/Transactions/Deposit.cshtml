@@ -15,7 +15,8 @@
 
 <div class="row">
     <div class="col-md-6">
-        <form asp-action="Deposit" method="post">
+        @* --SADIEN-- (S8 fix) disable the button after the first click so a double-click can't save twice (same as ConfirmTransfer) *@
+        <form asp-action="Deposit" method="post" onsubmit="document.getElementById('btnDeposit').disabled = true;">
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
             <div class="form-group">
@@ -49,7 +50,7 @@
             </div>
 
             <div class="form-group mt-3">
-                <input type="submit" value="Submit Deposit" class="btn btn-primary" />
+                <input id="btnDeposit" type="submit" value="Submit Deposit" class="btn btn-primary" />
                 <a asp-controller="BankAccounts" asp-action="Index" class="btn btn-secondary">Cancel</a>
             </div>
         </form>

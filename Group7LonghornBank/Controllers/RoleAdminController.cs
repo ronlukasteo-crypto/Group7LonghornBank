@@ -80,6 +80,7 @@ namespace Group7LonghornBank.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken] //--SADIEN-- (S8 fix)
         public async Task<ActionResult> Create([Required] string name)
         {
             if (ModelState.IsValid)
@@ -144,6 +145,7 @@ namespace Group7LonghornBank.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken] //--SADIEN-- (S8 fix)
         public async Task<ActionResult> Edit(RoleModificationModel rmm)
         {
             //create a result to refer to later

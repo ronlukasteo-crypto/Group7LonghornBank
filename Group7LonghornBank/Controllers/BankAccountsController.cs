@@ -144,6 +144,12 @@ namespace Group7LonghornBank.Controllers
                 return "This account is inactive, so it can't be renamed.";
             }
 
+            //--SADIEN-- (S8 fix) D10: a rejected investment application isn't a usable account, so it can't be renamed
+            if (account.ApprovalStatus == ApprovalStatus.Rejected)
+            {
+                return "This investment application was rejected, so it can't be renamed.";
+            }
+
             return "";
         }
 
@@ -226,9 +232,16 @@ namespace Group7LonghornBank.Controllers
         // GET: BankAccounts/Apply
         //S4: type is an optional route value that preselects the account type ("Open an Investment Account" on S5)
         [Authorize(Roles = "Customer")]
-        public IActionResult Apply(String type)
+        public async Task<IActionResult> Apply(String type)
         {
             ApplyViewModel avm = new ApplyViewModel();
+
+            //--SADIEN-- (S8 fix) D12: tell a disabled customer up front instead of only after they submit
+            AppUser user = await _userManager.FindByNameAsync(User.Identity.Name);
+            if (user.IsActive == false)
+            {
+                ViewBag.ErrorMessage = "Your profile is disabled, so you can't apply for new accounts. Please contact the bank.";
+            }
 
             //turn the route value into an account type (the investment type is called Stock in the code)
             if (type != null)

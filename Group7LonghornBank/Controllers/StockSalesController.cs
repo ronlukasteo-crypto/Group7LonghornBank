@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,7 +7,8 @@ using Group7LonghornBank.Models;
 
 namespace Group7LonghornBank.Controllers
 {
-    // TODO: restrict to Employee/Admin in a later milestone
+    //--SADIEN-- (S8 fix) admin-only: this page lists every customer's data
+    [Authorize(Roles = "Admin")]
     public class StockSalesController : Controller
     {
         private readonly AppDbContext _context;

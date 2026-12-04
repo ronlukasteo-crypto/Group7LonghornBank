@@ -81,7 +81,11 @@
                                 <a asp-controller="Transactions" asp-action="Deposit" asp-route-accountId="@item.AccountID" class="btn btn-sm btn-success m-1">Deposit</a>
                                 <a asp-controller="Transactions" asp-action="Withdraw" asp-route-accountId="@item.AccountID" class="btn btn-sm btn-success m-1">Withdraw</a>
                             }
-                            <a asp-action="Rename" asp-route-id="@item.AccountID" class="btn btn-sm btn-secondary m-1">Rename</a>
+                            @* --SADIEN-- (S8 fix) no Rename on a rejected investment application *@
+                            @if (item.ApprovalStatus != ApprovalStatus.Rejected)
+                            {
+                                <a asp-action="Rename" asp-route-id="@item.AccountID" class="btn btn-sm btn-secondary m-1">Rename</a>
+                            }
                         }
                     </td>
                 </tr>

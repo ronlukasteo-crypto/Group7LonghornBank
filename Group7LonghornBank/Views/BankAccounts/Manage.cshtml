@@ -53,13 +53,24 @@
                     strType = "Investment";
                 }
 
+                @* --SADIEN-- (S8 fix) same status labels as My Accounts, so pending/rejected investment applications don't show "Active" *@
+                String strStatus = item.StatusText;
+                if (item.IsActive && item.ApprovalStatus == ApprovalStatus.Pending)
+                {
+                    strStatus = "Pending approval";
+                }
+                else if (item.IsActive && item.ApprovalStatus == ApprovalStatus.Rejected)
+                {
+                    strStatus = "Application rejected";
+                }
+
                 <tr>
                     <td>@item.User.FullName</td>
                     <td>@item.AccountNumber</td>
                     <td>@item.AccountName</td>
                     <td>@strType</td>
                     <td>@item.Balance.ToString("C")</td>
-                    <td>@item.StatusText</td>
+                    <td>@strStatus</td>
                     <td>
                         @* POST + anti-forgery token: changing data never happens through a plain link *@
                         <form asp-action="ToggleActive" asp-route-id="@item.AccountID" method="post">
