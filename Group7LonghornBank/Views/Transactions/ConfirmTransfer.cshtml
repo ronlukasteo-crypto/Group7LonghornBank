@@ -10,6 +10,11 @@
 
 <p>Please review this transfer. Nothing happens until you confirm.</p>
 
+@if (ViewBag.AdjustmentMessage != null)
+{
+    <div class="alert alert-info" role="status">@ViewBag.AdjustmentMessage</div>
+}
+
 <dl class="row">
     <dt class="col-sm-3">From</dt>
     <dd class="col-sm-9">@Model.FromText</dd>

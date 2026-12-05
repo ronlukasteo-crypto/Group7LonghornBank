@@ -29,7 +29,7 @@
         @foreach (var item in Model)
         {
             <tr>
-                    <td>@Html.DisplayFor(modelItem => item.TransactionID)</td>
+                    <td><a asp-action="Details" asp-route-id="@item.TransactionID">@item.TransactionID</a></td>
                     <td>@item.Account.User.Email</td>
                     <td>@Html.DisplayFor(modelItem => item.TransactionType)</td>
                     <td>@Html.DisplayFor(modelItem => item.Description)</td>

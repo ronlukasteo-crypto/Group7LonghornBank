@@ -3,6 +3,7 @@
 
 @{
     ViewData["Title"] = "Transfer Money";
+    bool showIraFee = Model.FromAccountID is int sourceId && Model.UnqualifiedIraSourceIds.Contains(sourceId);
 }
 
 <h2>Transfer Money</h2>
@@ -50,24 +51,27 @@
                 <span asp-validation-for="Comments" class="text-danger"></span>
             </div>
 
-            @* D6: only for transfers OUT of an IRA before age 65; no default, the customer must choose.
-               The form can't know the account type before it is submitted, so it is always shown and the server checks it. *@
-            <div class="form-group mt-3">
-                <label class="control-label">Transfers out of an IRA before age 65</label>
-                <p class="text-muted">
-                    Taking money out of an IRA before age 65 is limited to $3,000 and has a $30 fee.
-                    If you are transferring out of an IRA before 65, choose how to pay the fee. Other accounts can ignore this.
-                </p>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" asp-for="FeeOption" value="AddFeeOnTop" id="feeTop" />
-                    <label class="form-check-label" for="feeTop">Add the $30 fee on top (account is charged amount + $30)</label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" asp-for="FeeOption" value="IncludeFeeInAmount" id="feeIncluded" />
-                    <label class="form-check-label" for="feeIncluded">Include the $30 fee in the amount (the other account receives amount - $30)</label>
-                </div>
-                <span asp-validation-for="FeeOption" class="text-danger"></span>
-            </div>
+            @if (Model.UnqualifiedIraSourceIds.Count > 0)
+            {
+                <fieldset id="ira-fee-options" class="form-group mt-3"
+                          data-source-ids="@string.Join(",", Model.UnqualifiedIraSourceIds)"
+                          hidden="@(!showIraFee)" disabled="@(!showIraFee)">
+                    <legend class="h6">Unqualified IRA distribution</legend>
+                    <p class="text-muted">
+                        Transfers out of an IRA before age 65 are limited to $3,000 and have a $30 fee.
+                        Choose how to pay the fee.
+                    </p>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" asp-for="FeeOption" value="AddFeeOnTop" id="feeTop" />
+                        <label class="form-check-label" for="feeTop">Add the $30 fee on top (account is charged amount + $30)</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" asp-for="FeeOption" value="IncludeFeeInAmount" id="feeIncluded" />
+                        <label class="form-check-label" for="feeIncluded">Include the $30 fee in the amount (the other account receives amount - $30)</label>
+                    </div>
+                    <span asp-validation-for="FeeOption" class="text-danger"></span>
+                </fieldset>
+            }
 
             <div class="form-group mt-3">
                 <input type="submit" value="Review Transfer" class="btn btn-primary" />
@@ -76,3 +80,22 @@
         </form>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        const sourceAccount = document.getElementById('FromAccountID');
+        const iraFeeOptions = document.getElementById('ira-fee-options');
+
+        if (iraFeeOptions) {
+            const iraSources = new Set(iraFeeOptions.dataset.sourceIds.split(','));
+            function updateIraFeeOptions() {
+                const requiresFee = iraSources.has(sourceAccount.value);
+                iraFeeOptions.hidden = !requiresFee;
+                iraFeeOptions.disabled = !requiresFee;
+            }
+
+            sourceAccount.addEventListener('change', updateIraFeeOptions);
+            updateIraFeeOptions();
+        }
+    </script>
+}

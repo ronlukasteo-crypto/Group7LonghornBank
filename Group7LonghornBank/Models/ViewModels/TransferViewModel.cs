@@ -37,6 +37,9 @@ namespace Group7LonghornBank.Models
         [Display(Name = "IRA fee option")]
         public FeeOption? FeeOption { get; set; }
 
+        [BindNever]
+        public IReadOnlyList<int> UnqualifiedIraSourceIds { get; set; } = [];
+
         public String? ReviewToken { get; set; }
 
         //----- everything below is calculated by the controller for the confirmation page; never posted -----

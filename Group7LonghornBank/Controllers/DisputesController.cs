@@ -21,6 +21,8 @@ namespace Group7LonghornBank.Controllers
         private readonly IGeminiService _geminiService;
         private readonly IEmailService _emailService;
 
+        private bool IsStaff => User.IsInRole("Employee") || User.IsInRole("Admin");
+
         public DisputesController(
             AppDbContext context, IGeminiService geminiService, IEmailService emailService)
         {
@@ -52,6 +54,11 @@ namespace Group7LonghornBank.Controllers
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> Create(int transactionId)
         {
+            if (IsStaff)
+            {
+                return Forbid();
+            }
+
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (userId == null)
@@ -97,6 +104,11 @@ namespace Group7LonghornBank.Controllers
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> Create(DisputeCreateViewModel model)
         {
+            if (IsStaff)
+            {
+                return Forbid();
+            }
+
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (userId == null)
@@ -169,6 +181,11 @@ namespace Group7LonghornBank.Controllers
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> GenerateDraft(DisputeCreateViewModel model)
         {
+            if (IsStaff)
+            {
+                return Forbid();
+            }
+
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (userId == null)

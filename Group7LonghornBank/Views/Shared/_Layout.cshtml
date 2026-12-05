@@ -66,6 +66,11 @@
                         <li class="nav-item"><a asp-controller="Account" asp-action="Index" class="nav-link">Profile</a></li>
                     }
 
+                    @if (User.IsInRole("Employee") || User.IsInRole("Admin"))
+                    {
+                        <li class="nav-item"><a asp-controller="Transactions" asp-action="StaffSearch" class="nav-link">Transaction Search</a></li>
+                    }
+
                     @* Phase 1 seed list pages and the Seed page: admins only. /Seed/Index stays reachable by URL
                        because re-seeding before submission uses it (CLAUDE.md section 6). *@
                     @if (User.Identity.IsAuthenticated && User.IsInRole("Admin"))

@@ -113,5 +113,9 @@
     {
         <a asp-controller="Disputes" asp-action="Create" asp-route-transactionId="@Model.TransactionID" class="btn btn-warning">Dispute This Transaction</a>
     }
+    @if (bolFull)
+    {
+        <a asp-action="StaffSearch" class="btn btn-outline-secondary">Back to Transaction Search</a>
+    }
     <a asp-action="AccountDetail" asp-route-id="@Model.AccountID" class="btn btn-secondary">Back to Account</a>
 </p>

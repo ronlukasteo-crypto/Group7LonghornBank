@@ -9,6 +9,11 @@
 <h1>Apply for an Account</h1>
 <hr />
 
+@if (ViewBag.AdjustmentMessage != null)
+{
+    <div class="alert alert-info" role="status">@ViewBag.AdjustmentMessage</div>
+}
+
 @if (ViewBag.ErrorMessage != null)
 {
     <div class="alert alert-danger">@ViewBag.ErrorMessage</div>

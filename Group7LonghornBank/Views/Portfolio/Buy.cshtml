@@ -31,8 +31,42 @@
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <span asp-validation-for="StockID" class="text-danger"></span>
 
+    @if (Model.OrderReady)
+    {
+        <section class="border rounded p-3 mb-4" aria-labelledby="order-summary-heading">
+            <h3 id="order-summary-heading" tabindex="-1" autofocus>Order Summary</h3>
+            <dl class="row">
+                <dt class="col-sm-5">Stock</dt>
+                <dd class="col-sm-7">@Model.SelectedStockName</dd>
+                <dt class="col-sm-5">Shares</dt>
+                <dd class="col-sm-7">@Model.Shares</dd>
+                <dt class="col-sm-5">Current Share Price</dt>
+                <dd class="col-sm-7">@Model.CurrentPrice!.Value.ToString("C")</dd>
+                <dt class="col-sm-5">Cost of Shares</dt>
+                <dd class="col-sm-7">@Model.ShareCost!.Value.ToString("C")</dd>
+                <dt class="col-sm-5">Purchase Fee</dt>
+                <dd class="col-sm-7">@Account.PURCHASE_FEE.ToString("C") (investment cash)</dd>
+                <dt class="col-sm-5">Total Cost</dt>
+                <dd class="col-sm-7">@Model.TotalCost!.Value.ToString("C")</dd>
+                <dt class="col-sm-5">Purchase Date</dt>
+                <dd class="col-sm-7">@Model.TransactionDate?.ToString("MM/dd/yyyy")</dd>
+                <dt class="col-sm-5">Funding Account</dt>
+                <dd class="col-sm-7">@Model.FundingAccountText</dd>
+                <dt class="col-sm-5">Funding Balance After</dt>
+                <dd class="col-sm-7">@Model.FundingBalanceAfter!.Value.ToString("C")</dd>
+                <dt class="col-sm-5">Investment Cash After</dt>
+                <dd class="col-sm-7">@Model.PortfolioBalanceAfter!.Value.ToString("C")</dd>
+            </dl>
+            <p>Confirm only after reviewing the summary. Changing an input will require another review.</p>
+            <input type="hidden" name="confirmPurchase" value="true" />
+            <button type="submit" id="confirmPurchaseButton" class="btn btn-primary">Confirm Purchase</button>
+            <a href="#purchase-details" class="btn btn-outline-secondary">Edit Order</a>
+            <a asp-action="Details" asp-route-id="@Model.PortfolioID" class="btn btn-secondary">Cancel</a>
+        </section>
+    }
+
     @* --PRESTON-- *@
-    <div class="table-responsive">
+    <div id="purchase-details" class="table-responsive">
         <table class="table">
             <thead>
                 <tr>
@@ -104,35 +138,7 @@
                 <span asp-validation-for="Comments" class="text-danger"></span>
             </div>
             @* --PRESTON-- *@
-            @if (Model.OrderReady)
-            {
-                <h3>Order Summary</h3>
-                <dl class="row">
-                    <dt class="col-sm-5">Stock</dt>
-                    <dd class="col-sm-7">@Model.SelectedStockName</dd>
-                    <dt class="col-sm-5">Shares</dt>
-                    <dd class="col-sm-7">@Model.Shares</dd>
-                    <dt class="col-sm-5">Current Share Price</dt>
-                    <dd class="col-sm-7">@Model.CurrentPrice!.Value.ToString("C")</dd>
-                    <dt class="col-sm-5">Cost of Shares</dt>
-                    <dd class="col-sm-7">@Model.ShareCost!.Value.ToString("C")</dd>
-                    <dt class="col-sm-5">Purchase Fee</dt>
-                    <dd class="col-sm-7">@Account.PURCHASE_FEE.ToString("C") (investment cash)</dd>
-                    <dt class="col-sm-5">Total Cost</dt>
-                    <dd class="col-sm-7">@Model.TotalCost!.Value.ToString("C")</dd>
-                    <dt class="col-sm-5">Funding Account</dt>
-                    <dd class="col-sm-7">@Model.FundingAccountText</dd>
-                    <dt class="col-sm-5">Funding Balance After</dt>
-                    <dd class="col-sm-7">@Model.FundingBalanceAfter!.Value.ToString("C")</dd>
-                    <dt class="col-sm-5">Investment Cash After</dt>
-                    <dd class="col-sm-7">@Model.PortfolioBalanceAfter!.Value.ToString("C")</dd>
-                </dl>
-                <p>Confirm only after reviewing the summary. Changing an input will require another review.</p>
-                <input type="hidden" name="confirmPurchase" value="true" />
-                <button type="submit" id="confirmPurchaseButton" class="btn btn-primary">Confirm Purchase</button>
-                <a asp-action="Details" asp-route-id="@Model.PortfolioID" class="btn btn-secondary">Cancel</a>
-            }
-            else
+            @if (!Model.OrderReady)
             {
                 <button type="submit" class="btn btn-primary">Review Purchase</button>
             }

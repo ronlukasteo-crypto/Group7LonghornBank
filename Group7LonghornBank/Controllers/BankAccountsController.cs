@@ -309,13 +309,11 @@ namespace Group7LonghornBank.Controllers
 
         //--SADIEN--
         // POST: BankAccounts/ConfirmIraOption
-        //D5 choice 1 on the IraOverLimit page: "set my initial deposit to the $5,000 limit". (Choice 2, edit the
-        //amount, goes back to Apply; choice 3, cancel, saves nothing.) Hidden fields can be changed, so every rule
-        //is checked again here before anything is saved.
+        // Prefill the application after an over-limit request. The normal Apply action handles submission.
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "Customer")]
-        public async Task<IActionResult> ConfirmIraOption(ApplyViewModel avm)
+        public async Task<IActionResult> ConfirmIraOption(ApplyViewModel avm, string? iraLimitChoice = null)
         {
             //this page only handles IRAs; anything else goes back to the normal form
             if (ModelState.IsValid == false || avm.SelectedType != AccountType.IRA)
@@ -332,8 +330,14 @@ namespace Group7LonghornBank.Controllers
                 return View("Apply", avm);
             }
 
-            //the customer chose the remaining room, which for a brand-new IRA is the whole $5,000 limit
-            avm.InitialDeposit = Account.IRA_CONTRIBUTION_LIMIT;
+            if (iraLimitChoice == "edit")
+            {
+                return View("Apply", avm);
+            }
+
+            // A new IRA has the full contribution limit available.
+            avm.InitialDeposit = Math.Min(avm.InitialDeposit ?? Account.IRA_CONTRIBUTION_LIMIT, Account.IRA_CONTRIBUTION_LIMIT);
+            ModelState.Remove(nameof(ApplyViewModel.InitialDeposit));
 
             String strError = await CheckApplicationAsync(avm, user);
             if (strError != "")
@@ -342,7 +346,8 @@ namespace Group7LonghornBank.Controllers
                 return View("Apply", avm);
             }
 
-            return await CreateAccountAsync(avm, user);
+            ViewBag.AdjustmentMessage = $"Review the initial deposit of {avm.InitialDeposit:C}, then submit the application when ready.";
+            return View("Apply", avm);
         }
 
         //--SADIEN--

@@ -1,0 +1,50 @@
+@model StaffTransactionSearchViewModel
+
+@{
+    ViewData["Title"] = "Transaction Search";
+    ViewData["StaffSearch"] = true;
+}
+
+<h1>Transaction Search</h1>
+<p>Search across customer accounts. Select a transaction number to see its details.</p>
+
+<partial name="DetailedSearch" model="Model.Search" />
+
+<p>Displaying @Model.Transactions.Count of @Model.TotalTransactions Transactions</p>
+
+@if (Model.Transactions.Count == 0)
+{
+    <p>No transactions found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Transaction #</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Approval Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var transaction in Model.Transactions)
+                {
+                    <tr>
+                        <td><a asp-action="Details" asp-route-id="@transaction.TransactionID">@transaction.TransactionID - View</a></td>
+                        <td>@Html.DisplayFor(model => transaction.TransactionType)</td>
+                        <td>@transaction.Description</td>
+                        <td>@transaction.SignedAmount.ToString("C")</td>
+                        <td>@Html.DisplayFor(model => transaction.TransactionDate)</td>
+                        <td><a asp-action="AccountDetail" asp-route-id="@transaction.AccountID">@transaction.Account.AccountName (@transaction.Account.AccountNumber)</a></td>
+                        <td>@Html.DisplayFor(model => transaction.ApprovalStatus)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

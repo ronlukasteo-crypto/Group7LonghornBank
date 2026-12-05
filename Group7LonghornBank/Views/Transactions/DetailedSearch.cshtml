@@ -1,12 +1,22 @@
 @* --LUKAS-- *@
 @model TransactionSearchViewModel
 
-<h3 id="transaction-search">Search Transactions</h3>
+@{
+    bool staffSearch = ViewData["StaffSearch"] is true;
+}
+
+@if (!staffSearch)
+{
+    <h3 id="transaction-search">Search Transactions</h3>
+}
 
 <div class="mb-3">
-    <form asp-action="DisplaySearchResults" method="get" class="row g-3">
+    <form asp-action="@(staffSearch ? "StaffSearch" : "DisplaySearchResults")" method="get" class="row g-3">
         <div asp-validation-summary="All" class="col-12 text-danger"></div>
-        <input type="hidden" asp-for="AccountID" />
+        @if (!staffSearch)
+        {
+            <input type="hidden" asp-for="AccountID" />
+        }
 
         <div class="col-sm-6 col-lg-3">
             <label asp-for="SearchDescription" class="control-label"></label>
@@ -75,7 +85,14 @@
 
         <div class="col-12">
             <input type="submit" value="Search" class="btn btn-primary" />
-            <a asp-action="AccountDetail" asp-route-id="@Model.AccountID" asp-fragment="transaction-search" class="btn btn-secondary">Reset</a>
+            @if (staffSearch)
+            {
+                <a asp-action="StaffSearch" class="btn btn-secondary">Reset</a>
+            }
+            else
+            {
+                <a asp-action="AccountDetail" asp-route-id="@Model.AccountID" asp-fragment="transaction-search" class="btn btn-secondary">Reset</a>
+            }
         </div>
     </form>
 </div>

@@ -4,9 +4,6 @@
 @{
     ViewData["Title"] = "IRA Contribution Limit";
     Decimal decRemaining = ViewBag.Remaining;
-    //built here because quotes inside an HTML attribute confuse Razor
-    String strRemaining = decRemaining.ToString("0.00");
-    String strButtonText = "Deposit " + decRemaining.ToString("C") + " instead";
 }
 
 <h2>IRA Contribution Limit</h2>
@@ -25,21 +22,18 @@
     }
 </div>
 
-<p>What would you like to do?</p>
+<p>No money has been deposited. Choose an amount to review or cancel.</p>
 
-@* choice 1: deposit only what is left; offered only when there is room. The form posts back to Deposit, which re-checks every rule *@
-@if (decRemaining > 0)
-{
-    <form asp-action="Deposit" method="post" class="mb-3">
-        <input type="hidden" asp-for="AccountID" />
-        <input type="hidden" name="Amount" value="@strRemaining" />
-        <input type="hidden" asp-for="TransactionDate" />
-        <input type="hidden" asp-for="Description" />
-        <input type="hidden" asp-for="Comments" />
-        <input type="submit" value="@strButtonText" class="btn btn-primary" />
-    </form>
-}
-
-@* choice 2: go back to the form and type a different amount; choice 3: cancel and save nothing *@
-<a asp-action="Deposit" asp-route-accountId="@Model.AccountID" class="btn btn-secondary">Edit the amount</a>
-<a asp-action="AccountDetail" asp-route-id="@Model.AccountID" class="btn btn-outline-secondary">Cancel</a>
+<form asp-action="Deposit" method="post" class="d-flex flex-wrap gap-2">
+    <input type="hidden" asp-for="AccountID" />
+    <input type="hidden" asp-for="Amount" />
+    <input type="hidden" asp-for="TransactionDate" />
+    <input type="hidden" asp-for="Description" />
+    <input type="hidden" asp-for="Comments" />
+    @if (decRemaining > 0)
+    {
+        <button type="submit" name="iraLimitChoice" value="adjust" class="btn btn-primary">Use remaining @decRemaining.ToString("C")</button>
+    }
+    <button type="submit" name="iraLimitChoice" value="edit" class="btn btn-secondary">Edit the amount</button>
+    <a asp-action="AccountDetail" asp-route-id="@Model.AccountID" class="btn btn-outline-secondary">Cancel</a>
+</form>

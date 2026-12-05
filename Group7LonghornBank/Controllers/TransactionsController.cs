@@ -57,6 +57,7 @@ namespace Group7LonghornBank.Controllers
         //--LUKAS--
         // GET: Transactions/AccountDetail/5
         // Account header plus every active transaction, newest first (spec: account detail page)
+        [Authorize(Roles = "Customer,Employee,Admin")]
         public async Task<IActionResult> AccountDetail(int? id)
         {
             //no id in the URL
@@ -78,13 +79,13 @@ namespace Group7LonghornBank.Controllers
             }
 
             //customers may only see their own accounts; employees and admins may see any (employee transaction search)
-            if (User.IsInRole("Customer") && account.User.UserName != User.Identity!.Name)
+            if (!IsTransactionStaff && account.User.UserName != User.Identity!.Name)
             {
                 return View("Error", new String[] { "You are not authorized to view this account." });
             }
 
             //spec: a customer with no banking product must apply for one first
-            if (User.IsInRole("Customer") && await HasAnyAccountAsync(User.Identity!.Name!) == false)
+            if (!IsTransactionStaff && await HasAnyAccountAsync(User.Identity!.Name!) == false)
             {
                 return RedirectToAction("Apply", "BankAccounts");
             }
@@ -104,6 +105,7 @@ namespace Group7LonghornBank.Controllers
         //--LUKAS--
         // GET: Transactions/DisplaySearchResults
         // Filters this account's active transactions with LINQ and reuses the AccountDetail page to show them (HW4 pattern)
+        [Authorize(Roles = "Customer,Employee,Admin")]
         public async Task<IActionResult> DisplaySearchResults(TransactionSearchViewModel tsvm)
         {
             //load the account with its owner and transactions
@@ -119,7 +121,7 @@ namespace Group7LonghornBank.Controllers
             }
 
             //customers may only search their own accounts; employees and admins may search any
-            if (User.IsInRole("Customer") && account.User.UserName != User.Identity!.Name)
+            if (!IsTransactionStaff && account.User.UserName != User.Identity!.Name)
             {
                 return View("Error", new String[] { "You are not authorized to search this account." });
             }
@@ -130,10 +132,26 @@ namespace Group7LonghornBank.Controllers
                 return ShowAccountTransactions(account, tsvm);
             }
 
-            //D23: start with every active transaction for this account
-            var query = from t in _context.Transactions
-                        where t.AccountID == tsvm.AccountID && t.IsActive == true
-                        select t;
+            var query = _context.Transactions.Where(t => t.AccountID == account.AccountID && t.IsActive);
+            var selectedTransactions = await SearchTransactionsAsync(query, tsvm);
+            return ShowAccountTransactions(account, tsvm, selectedTransactions);
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "Employee,Admin")]
+        public async Task<IActionResult> StaffSearch(TransactionSearchViewModel search)
+        {
+            var activeTransactions = _context.Transactions.AsNoTracking().Where(t => t.IsActive);
+            int total = await activeTransactions.CountAsync();
+            var results = ModelState.IsValid
+                ? await SearchTransactionsAsync(activeTransactions.Include(t => t.Account), search)
+                : [];
+            return View(new StaffTransactionSearchViewModel(search, results, total));
+        }
+
+        private static async Task<List<Transaction>> SearchTransactionsAsync(
+            IQueryable<Transaction> query, TransactionSearchViewModel tsvm)
+        {
 
             //text: skip the filter when the box is blank
             if (String.IsNullOrEmpty(tsvm.SearchDescription) == false)
@@ -148,13 +166,13 @@ namespace Group7LonghornBank.Controllers
             }
 
             //D24: the amount range compares the absolute amount and includes both ends
-            if (tsvm.AmountFrom.HasValue)
+            if (tsvm.AmountFrom is decimal minimum)
             {
-                query = query.Where(t => Math.Abs(t.Amount) >= tsvm.AmountFrom.Value);
+                query = query.Where(t => t.Amount >= minimum || t.Amount <= -minimum);
             }
-            if (tsvm.AmountTo.HasValue)
+            if (tsvm.AmountTo is decimal maximum)
             {
-                query = query.Where(t => Math.Abs(t.Amount) <= tsvm.AmountTo.Value);
+                query = query.Where(t => t.Amount >= -maximum && t.Amount <= maximum);
             }
 
             //transaction number: exact match
@@ -168,9 +186,10 @@ namespace Group7LonghornBank.Controllers
             {
                 query = query.Where(t => t.TransactionDate >= tsvm.DateFrom.Value.Date);
             }
-            if (tsvm.DateTo.HasValue)
+            if (tsvm.DateTo is DateTime dateTo && dateTo.Date < DateTime.MaxValue.Date)
             {
-                query = query.Where(t => t.TransactionDate < tsvm.DateTo.Value.Date.AddDays(1));
+                DateTime nextDay = dateTo.Date.AddDays(1);
+                query = query.Where(t => t.TransactionDate < nextDay);
             }
 
             List<Transaction> selectedTransactions = await query.ToListAsync();
@@ -208,8 +227,10 @@ namespace Group7LonghornBank.Controllers
                     break;
             }
 
-            return ShowAccountTransactions(account, tsvm, selectedTransactions);
+            return selectedTransactions;
         }
+
+        private bool IsTransactionStaff => User.IsInRole("Employee") || User.IsInRole("Admin");
 
         private IActionResult ShowAccountTransactions(Account account,
             TransactionSearchViewModel? search = null, List<Transaction>? selectedTransactions = null)
@@ -229,6 +250,7 @@ namespace Group7LonghornBank.Controllers
         //--LUKAS--
         // GET: Transactions/Details/5
         // One transaction with its account(s) and any disputes (spec: transaction detail page)
+        [Authorize(Roles = "Customer,Employee,Admin")]
         public async Task<IActionResult> Details(int? id)
         {
             //no id in the URL
@@ -251,13 +273,13 @@ namespace Group7LonghornBank.Controllers
             }
 
             //customers may only see their own transactions; employees and admins may see any
-            if (User.IsInRole("Customer") && transaction.Account.User.UserName != User.Identity!.Name)
+            if (!IsTransactionStaff && transaction.Account.User.UserName != User.Identity!.Name)
             {
                 return View("Error", new String[] { "You are not authorized to view this transaction." });
             }
 
             //customers see XXXXXX0003, employees and admins the full number (D17)
-            ViewBag.ShowFullAccountNumber = (User.IsInRole("Customer") == false);
+            ViewBag.ShowFullAccountNumber = IsTransactionStaff;
 
             //newest dispute first
             ViewBag.Disputes = transaction.Disputes.OrderByDescending(d => d.DisputeID).ToList();
@@ -265,7 +287,8 @@ namespace Group7LonghornBank.Controllers
             //D14: the Dispute button shows only to the owning customer, with an active profile, on an active
             //Approved transaction, with no dispute waiting (Submitted) and none ever Accepted
             Boolean bolShowDisputeButton = false;
-            if (User.IsInRole("Customer")
+            if (!IsTransactionStaff
+                && User.IsInRole("Customer")
                 && transaction.Account.User.IsActive == true
                 && transaction.IsActive == true
                 && transaction.ApprovalStatus == ApprovalStatus.Approved)
@@ -366,7 +389,7 @@ namespace Group7LonghornBank.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "Customer")]
-        public async Task<IActionResult> Deposit(DepositViewModel dvm)
+        public async Task<IActionResult> Deposit(DepositViewModel dvm, string? iraLimitChoice = null)
         {
             //data annotation problems (missing amount, bad date, etc.)
             if (ModelState.IsValid == false)
@@ -375,6 +398,21 @@ namespace Group7LonghornBank.Controllers
                 return View(dvm);
             }
 
+            try
+            {
+                // Read contribution room and record the deposit in one transaction.
+                await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                return await ProcessDepositAsync(dvm, iraLimitChoice, transaction);
+            }
+            catch (Exception exception) when (exception is DbUpdateException or SqlException)
+            {
+                return View("Error", new[] { "The deposit could not be completed. Check your transaction history before retrying." });
+            }
+        }
+
+        private async Task<IActionResult> ProcessDepositAsync(
+            DepositViewModel dvm, string? iraLimitChoice, IDbContextTransaction transaction)
+        {
             Decimal decAmount = dvm.Amount!.Value;
 
             //D12: a disabled profile is view-only
@@ -398,7 +436,13 @@ namespace Group7LonghornBank.Controllers
             {
                 ViewBag.ErrorMessage = "This account is not available for deposits (it is inactive or still awaiting approval).";
                 ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                return View(dvm);
+                return View("Deposit", dvm);
+            }
+
+            if (iraLimitChoice == "edit" || (iraLimitChoice == "adjust" && account.AccountType != AccountType.IRA))
+            {
+                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                return View("Deposit", dvm);
             }
 
             //Spec: deposits cannot be negative or zero
@@ -406,7 +450,7 @@ namespace Group7LonghornBank.Controllers
             {
                 ViewBag.ErrorMessage = "Deposits must be greater than $0.00.";
                 ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                return View(dvm);
+                return View("Deposit", dvm);
             }
 
             //money has cents only; a third decimal place would be rounded away silently
@@ -414,7 +458,7 @@ namespace Group7LonghornBank.Controllers
             {
                 ViewBag.ErrorMessage = "Please enter an amount with at most two decimal places.";
                 ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                return View(dvm);
+                return View("Deposit", dvm);
             }
 
             //IRA rules (D4, D5, OD2)
@@ -425,7 +469,7 @@ namespace Group7LonghornBank.Controllers
                 {
                     ViewBag.ErrorMessage = "Customers older than " + AppUser.IRA_MAX_CONTRIBUTION_AGE + " cannot contribute to an IRA.";
                     ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                    return View(dvm);
+                    return View("Deposit", dvm);
                 }
 
                 //OD2: an IRA contribution must be dated today or later
@@ -433,14 +477,23 @@ namespace Group7LonghornBank.Controllers
                 {
                     ViewBag.ErrorMessage = "IRA contributions must be dated today or later.";
                     ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                    return View(dvm);
+                    return View("Deposit", dvm);
                 }
 
                 //D5: the $5,000 limit counts Approved and Pending contributions
-                if (decAmount > account.RemainingIraContribution)
+                decimal remaining = account.RemainingIraContribution;
+                if (iraLimitChoice == "adjust" && remaining > 0)
                 {
-                    //show the three choices: use the remaining amount, edit the amount, or cancel (nothing is saved yet)
-                    ViewBag.Remaining = account.RemainingIraContribution;
+                    dvm.Amount = Math.Min(decAmount, remaining);
+                    ModelState.Remove(nameof(DepositViewModel.Amount));
+                    ViewBag.AdjustmentMessage = $"Review the deposit amount of {dvm.Amount:C}, then submit when ready.";
+                    ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+                    return View("Deposit", dvm);
+                }
+
+                if (decAmount > remaining)
+                {
+                    ViewBag.Remaining = remaining;
                     ViewBag.AccountName = account.AccountName;
                     return View("IraOverLimit", dvm);
                 }
@@ -473,6 +526,7 @@ namespace Group7LonghornBank.Controllers
 
             _context.Transactions.Add(deposit);
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return View("Success", new String[] { strMessage, "Available balance: " + account.Balance.ToString("C") });
         }
@@ -942,8 +996,7 @@ namespace Group7LonghornBank.Controllers
             tvm.ToAccountID = toAccountId;
             tvm.Amount = amount;
 
-            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-            return View(tvm);
+            return await ShowTransferFormAsync(tvm, user);
         }
 
         //--LUKAS--
@@ -952,13 +1005,12 @@ namespace Group7LonghornBank.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "Customer")]
-        public async Task<IActionResult> Transfer(TransferViewModel tvm)
+        public async Task<IActionResult> Transfer(TransferViewModel tvm, string? iraLimitChoice = null)
         {
             //data annotation problems (missing amount, bad date, etc.)
             if (ModelState.IsValid == false)
             {
-                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                return View(tvm);
+                return await ShowTransferFormAsync(tvm);
             }
 
             //D12: a disabled profile is view-only
@@ -976,7 +1028,24 @@ namespace Group7LonghornBank.Controllers
                 return View("Error", new String[] { "One of those accounts was not found or does not belong to you." });
             }
 
+            if (iraLimitChoice == "edit" || (iraLimitChoice == "adjust" && toAccount.AccountType != AccountType.IRA))
+            {
+                return await ShowTransferFormAsync(tvm, user);
+            }
+
             String? strError = CheckTransferRules(tvm, user, fromAccount, toAccount);
+            if (iraLimitChoice == "adjust" && tvm.OverIraLimit && tvm.IraRemaining > 0)
+            {
+                // In the fee-included case the entered amount includes the fee as well as the contribution.
+                tvm.Amount = tvm.IraRemaining + (tvm.FeeOption == FeeOption.IncludeFeeInAmount ? tvm.Fee : 0);
+                ModelState.Remove(nameof(TransferViewModel.Amount));
+                tvm.OverIraLimit = false;
+                strError = CheckTransferRules(tvm, user, fromAccount, toAccount);
+                if (strError == null)
+                {
+                    ViewBag.AdjustmentMessage = $"The transfer was adjusted to contribute {tvm.Received:C} to your IRA.";
+                }
+            }
             if (strError != null)
             {
                 return await TransferRuleFailedAsync(tvm, user, fromAccount, toAccount, strError);
@@ -1000,8 +1069,7 @@ namespace Group7LonghornBank.Controllers
         {
             if (ModelState.IsValid == false)
             {
-                ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
-                return View("Transfer", tvm);
+                return await ShowTransferFormAsync(tvm);
             }
 
             try
@@ -1034,7 +1102,7 @@ namespace Group7LonghornBank.Controllers
 
             if (!MatchesTransferReview(tvm, user, fromAccount, toAccount))
             {
-                return await TransferFormWithErrorAsync(tvm,
+                return await ShowTransferFormAsync(tvm, user,
                     "This review was already used, changed, or expired. Check your transaction history and review the transfer again if needed.");
             }
 
@@ -1167,7 +1235,7 @@ namespace Group7LonghornBank.Controllers
                 await SendInsufficientFundsEmailAsync(user, fromAccount, tvm.TotalOut, "You tried to transfer " + tvm.Amount!.Value.ToString("C") + " to " + toAccount.MaskedNumber + ".");
             }
 
-            return await TransferFormWithErrorAsync(tvm, strError);
+            return await ShowTransferFormAsync(tvm, user, strError);
         }
 
         //--LUKAS--
@@ -1212,7 +1280,7 @@ namespace Group7LonghornBank.Controllers
             tvm.TotalOut = decAmount;
 
             //D6: transferring OUT of an IRA is a distribution; age 65 or older is qualified (no fee, no cap)
-            if (fromAccount.AccountType == AccountType.IRA && user.IsQualifiedForIraDistribution == false)
+            if (RequiresIraDistributionFee(fromAccount, user))
             {
                 if (decAmount > Account.IRA_UNQUALIFIED_MAX)
                 {
@@ -1292,11 +1360,22 @@ namespace Group7LonghornBank.Controllers
         }
 
         //--LUKAS--
-        //shows the transfer form again with a business-rule message; the dropdowns must be rebuilt every time
-        private async Task<IActionResult> TransferFormWithErrorAsync(TransferViewModel tvm, String strErrorMessage)
+        // Use the same eligibility rule for the form and the server-side fee check.
+        private static bool RequiresIraDistributionFee(Account account, AppUser user) =>
+            account.AccountType == AccountType.IRA && !user.IsQualifiedForIraDistribution;
+
+        private async Task<IActionResult> ShowTransferFormAsync(TransferViewModel tvm,
+            AppUser? user = null, string? errorMessage = null)
         {
-            ViewBag.ErrorMessage = strErrorMessage;
-            ViewBag.AllAccounts = await GetCustomerAccountsSelectList(User.Identity!.Name!);
+            string userName = User.Identity!.Name!;
+            user ??= await _userManager.FindByNameAsync(userName);
+            var accounts = await GetUsableCustomerAccountsAsync(userName);
+            tvm.UnqualifiedIraSourceIds = user == null
+                ? []
+                : accounts.Where(account => RequiresIraDistributionFee(account, user))
+                    .Select(account => account.AccountID).ToList();
+            ViewBag.ErrorMessage = errorMessage;
+            ViewBag.AllAccounts = new SelectList(accounts, "AccountID", "DropdownText");
             return View("Transfer", tvm);
         }
 
@@ -1313,6 +1392,12 @@ namespace Group7LonghornBank.Controllers
         //builds the account dropdown: the customer's usable accounts as name | masked number | balance (spec: Transfers)
         private async Task<SelectList> GetCustomerAccountsSelectList(String strUserName)
         {
+            var accounts = await GetUsableCustomerAccountsAsync(strUserName);
+            return new SelectList(accounts, "AccountID", "DropdownText");
+        }
+
+        private async Task<List<Account>> GetUsableCustomerAccountsAsync(String strUserName)
+        {
             //D11: only active accounts can move money
             List<Account> accountList = await _context.Accounts
                                             .Where(a => a.User.UserName == strUserName && a.IsActive == true)
@@ -1320,10 +1405,7 @@ namespace Group7LonghornBank.Controllers
                                             .ToListAsync();
 
             //D10: investment accounts only after approval (CanUse covers both rules)
-            accountList = accountList.Where(a => a.CanUse).ToList();
-
-            //AccountID is the value; DropdownText is a calculated property on Account
-            return new SelectList(accountList, "AccountID", "DropdownText");
+            return accountList.Where(a => a.CanUse).ToList();
         }
 
         //--LUKAS--
@@ -1343,11 +1425,11 @@ namespace Group7LonghornBank.Controllers
                                     .ToList();
 
             //customers see the masked number, employees and admins the full number (D17)
-            advm.ShowFullAccountNumber = (User.IsInRole("Customer") == false);
+            advm.ShowFullAccountNumber = IsTransactionStaff;
 
             //D11 + D12: only the owner, on an active account, with an active profile, may start a transaction
             Boolean bolOwnerActive = false;
-            if (User.IsInRole("Customer") && account.User.IsActive == true)
+            if (!IsTransactionStaff && User.IsInRole("Customer") && account.User.IsActive == true)
             {
                 bolOwnerActive = true;
             }
