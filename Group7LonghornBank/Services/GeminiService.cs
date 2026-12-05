@@ -31,7 +31,7 @@ namespace Group7LonghornBank.Services
             }
 
             //model name can be overridden in configuration
-            String strModel = _config["Gemini:Model"] ?? "gemini-2.5-flash";
+            String strModel = _config["Gemini:Model"] ?? "gemini-3.5-flash-lite";
             String strUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + strModel + ":generateContent";
 
             //request body: { "contents": [ { "parts": [ { "text": "..." } ] } ] }
